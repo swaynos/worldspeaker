@@ -152,6 +152,7 @@ Queueing, conversation recognition, and stale context must be redesigned too.
 - [Measured latency baseline and failure analysis](docs/latency-baseline.md)
 - [Private ability-policy administration procedure](docs/ability-policy.md)
 - [CONV-06 offline evaluation procedure](tools/dialogue/PROCEDURE.md) (test-only; not live acceptance evidence)
+- [Disposable remote Docker OpenClaw sandbox](tools/openclaw-sandbox/README.md)
 
 ## Distribution
 

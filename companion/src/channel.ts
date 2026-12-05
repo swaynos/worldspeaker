@@ -26,11 +26,21 @@ import {
 import type { AcknowledgementContextUpdater } from './context-update.js';
 import { HostWorkBudget } from './work-budget.js';
 import { completedPublicText } from './public-dialogue.js';
+import { SessionProvenanceStore } from './session-provenance.js';
+import { markPrivatePersonaExposure, permitsPublicPersonaOutput } from './persona-publication-boundary.js';
 import { loadStartupConfig } from './startup-config.js';
 import { buildAbilityDiscovery, type AbilityDiscovery } from './ability-discovery.js';
 import type { AbilityTrustedContextHandle } from './ability-validation.js';
+import {
+  authenticatedSourceAdapter, selectAuthenticatedSource, prepareAuthenticatedRequest,
+  selectPublicAuthenticatedSource, isPublicAuthenticatedRequest, preparePublicAuthenticatedRequest,
+  type PublicSourceModel,
+  assertAuthenticatedSourceSelectionCurrent,
+  type AuthenticatedSourceSelection, type AuthenticatedRequestSource, type SourceEnrollment,
+} from './authenticated-source.js';
 import { denyAllAbilityPolicy } from './ability-policy.js';
 import { isAbsolute, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import {
   applyPersonaGuidance,
   assertPersonaGuidanceProjection,
@@ -119,6 +129,7 @@ const loadedAccountResolutions = new WeakMap<object, Readonly<{
 
 /** @internal Trusted offline test injection only; account wiring never supplies this seam. */
 export type PersonaGuidanceOfflineTestHandoff = Readonly<{
+  provenance: SessionProvenanceStore;
   snapshot: PersonaGuidanceSnapshot;
   publicationControl: PersonaPublicationControl;
 }>;
@@ -283,6 +294,8 @@ export async function handlePlayerRequest(
   personaHandoff?: PersonaGuidanceOfflineTestHandoff,
   trustedDiscovery?: AbilityDiscovery,
   abilityContext?: AbilityTrustedContextHandle,
+  sessionProvenance?: SessionProvenanceStore,
+  authenticatedSource?: AuthenticatedRequestSource,
 ): Promise<void> {
   assertLoadedAccountCoherent(cfg, account);
   const productionAuthority = loadedAccountResolutions.has(account);
@@ -295,6 +308,27 @@ export async function handlePlayerRequest(
     throw new PersonaGuidanceError('publication-control-unqualified');
   }
   const { gamePeerId, route } = resolvePlayerRoute(cfg, account, runtime, request);
+  if (!authenticatedSource && !permitsPublicPersonaOutput(runtime))
+    throw new PersonaGuidanceError('publication-control-unqualified');
+  if (!authenticatedSource && sessionProvenance && !await sessionProvenance.permitsPublication(route.sessionKey))
+    throw new PersonaGuidanceError('publication-control-unqualified');
+  if (authenticatedSource && isPublicAuthenticatedRequest(authenticatedSource, request)) {
+    if (personaHandoff !== undefined || !permitsPublicPersonaOutput(runtime) ||
+        sessionProvenance && !await sessionProvenance.permitsPublication(route.sessionKey))
+      throw new PersonaGuidanceError('publication-control-unqualified');
+    if (!isLive()) return;
+    // Narrow source approval is not generic trusted-ingress authority. The
+    // transport-owned envelope and host enrollment owner admit this closed path.
+    const prepared = await preparePublicAuthenticatedRequest(authenticatedSource, request);
+    if (!isLive()) return;
+    const dispatch: Parameters<ChannelRuntime['reply']['dispatchReplyWithBufferedBlockDispatcher']>[0] &
+      { preparedPublicContext: typeof prepared } = {
+        ctx: prepared.context, preparedPublicContext: prepared, cfg,
+        dispatcherOptions: { deliver: async () => ({ visibleReplySent: false }), onError: () => undefined },
+      };
+    await runtime.reply.dispatchReplyWithBufferedBlockDispatcher(dispatch);
+    return;
+  }
   const event = request.event;
 
   const channelIngress = await runtime.inbound.ingress.resolve({
@@ -364,6 +398,33 @@ export async function handlePlayerRequest(
     },
     channelIngress,
   };
+  if (authenticatedSource !== undefined) {
+    if (personaHandoff !== undefined) throw new PersonaGuidanceError('publication-control-unqualified');
+    // Preparation permanently makes this generation private. Revoke local public
+    // callbacks before awaiting the host, including when preparation fails.
+    markPrivatePersonaExposure(runtime);
+    // The private contract forbids caller extra fields, even with undefined
+    // values. Typed request evidence comes from the authenticated host envelope.
+    const privateContextInput = { ...contextInput };
+    delete privateContextInput.extra;
+    const prepared = await prepareAuthenticatedRequest(authenticatedSource, request, privateContextInput);
+    if (!isLive()) return;
+    const dispatch: Parameters<ChannelRuntime['reply']['dispatchReplyWithBufferedBlockDispatcher']>[0] &
+      { preparedContext: typeof prepared } = {
+        ctx: prepared.context,
+        preparedContext: prepared,
+        cfg,
+        toolsAllow: [],
+        dispatcherOptions: {
+          // This path intentionally has no reference to sendFinal or any public
+          // publication callback, including partial/tool/error outputs.
+          deliver: async () => ({ visibleReplySent: false }),
+          onError: () => undefined,
+        },
+      };
+    await runtime.reply.dispatchReplyWithBufferedBlockDispatcher(dispatch);
+    return;
+  }
   if (personaHandoff !== undefined) {
     contextInput = applyPersonaGuidance({
       context: contextInput,
@@ -378,6 +439,13 @@ export async function handlePlayerRequest(
     });
   }
 
+  // Mark before the first SDK callback can retain private prompt content.
+  if (personaHandoff !== undefined) {
+    if (!(personaHandoff.provenance instanceof SessionProvenanceStore))
+      throw new PersonaGuidanceError('publication-control-unqualified');
+    await personaHandoff.provenance.markPrivate(route.sessionKey);
+    markPrivatePersonaExposure(runtime);
+  }
   const context = runtime.inbound.buildContext(contextInput);
   if (personaHandoff !== undefined) {
     assertPersonaGuidanceProjection(context, personaHandoff.snapshot, contextInput.supplemental);
@@ -401,6 +469,10 @@ export async function handlePlayerRequest(
       deliver: async (payload, info) => {
         if (info.kind !== 'final' || finalSeen) return { visibleReplySent: false };
         finalSeen = true;
+        if (!permitsPublicPersonaOutput(runtime)) {
+          localFailure = new RequestLocalDialogueFailure('invalid-final');
+          return { visibleReplySent: false };
+        }
         if (!isLive() || productionAuthority && !isCurrentAbilityContext(abilityContext ?? null, {
             request, binding: account.binding, audiencePlayerId: request.replyAudience.playerId,
           })) return { visibleReplySent: false };
@@ -437,6 +509,8 @@ export async function handlePlayerAcknowledgement(
   acknowledgement: DialogueAcknowledgement,
   updateAcknowledgementContext: AcknowledgementContextUpdater,
 ): Promise<void> {
+  if (!permitsPublicPersonaOutput(runtime))
+    throw new PersonaGuidanceError('publication-control-unqualified');
   const { route } = resolvePlayerRoute(cfg, account, runtime, request);
   await updateAcknowledgementContext({
     sessionKey: route.sessionKey,
@@ -454,6 +528,8 @@ export async function handlePlayerProgress(
   progress: DialogueProgress,
   updateAcknowledgementContext: AcknowledgementContextUpdater,
 ): Promise<void> {
+  if (!permitsPublicPersonaOutput(runtime))
+    throw new PersonaGuidanceError('publication-control-unqualified');
   const { route } = resolvePlayerRoute(cfg, account, runtime, request);
   await updateAcknowledgementContext({
     sessionKey: route.sessionKey,
@@ -467,7 +543,7 @@ export function resolvePlayerRoute(
   cfg: OpenClawConfig,
   account: ResolvedAccount,
   runtime: ChannelRuntime,
-  request: DialogueContextTarget,
+  request: Binding,
 ) {
   assertLoadedAccountCoherent(cfg, account);
   const gamePeerId = worldspeakerGamePeerId(account.accountId, request);
@@ -534,6 +610,109 @@ const channelConfig = {
 };
 
 let acknowledgementContextUpdater: AcknowledgementContextUpdater | undefined;
+let authenticatedSourceRequested = false;
+let selectedAuthenticatedSource: AuthenticatedSourceSelection | undefined;
+type ActivationTarget = Readonly<{
+  configFile: string; configSetSha256: string; sessionKey: string; agentId: string; bindingDigest: string;
+}>;
+type PublicStartupPermit = {
+  selection: AuthenticatedSourceSelection; target: ActivationTarget; assertCurrent: () => void;
+  consumed: boolean; resolve: () => void; reject: (error: unknown) => void;
+};
+let activationOwner: object | undefined;
+let publicStartupPermit: PublicStartupPermit | undefined;
+
+/** Production registration closes automatic legacy startup. The returned owner
+ * is used only by this same registered instance's admin activation operation.
+ */
+export function requirePublicActivation() {
+  const owner = Object.freeze({});
+  activationOwner = owner;
+  authenticatedSourceRequested = true;
+  selectedAuthenticatedSource = undefined;
+  publicStartupPermit = undefined;
+  return Object.freeze({
+    assertCurrent() {
+      if (activationOwner !== owner) throw new Error('WS-COMPAT-ACTIVATION-OWNER-RETIRED');
+    },
+    isRunning() { return accountLifetimes.size !== 0 || transports.size !== 0; },
+    arm(verification: SourceEnrollment, model: PublicSourceModel, target: ActivationTarget, assertCurrent: () => void) {
+      if (activationOwner !== owner || publicStartupPermit || accountLifetimes.size !== 0)
+        throw new Error('WS-COMPAT-ACTIVATION-START-REFUSED');
+      assertCurrent();
+      const selection = selectPublicAuthenticatedSource(verification, model);
+      selectedAuthenticatedSource = selection;
+      const ready = new Promise<void>((resolve, reject) => {
+        publicStartupPermit = { selection, target, assertCurrent, consumed: false, resolve, reject };
+      });
+      void ready.catch(() => {});
+      return ready;
+    },
+    stop() {
+      if (activationOwner !== owner) return;
+      selectedAuthenticatedSource = undefined;
+      publicStartupPermit?.reject(new Error('WS-COMPAT-ACTIVATION-STOPPED'));
+      publicStartupPermit = undefined;
+      for (const lifetime of accountLifetimes.values()) lifetime.requestStop();
+    },
+    retire() {
+      if (activationOwner !== owner) return;
+      selectedAuthenticatedSource = undefined;
+      publicStartupPermit?.reject(new Error('WS-COMPAT-ACTIVATION-OWNER-RETIRED'));
+      publicStartupPermit = undefined;
+      for (const lifetime of accountLifetimes.values()) lifetime.requestStop();
+      activationOwner = Object.freeze({});
+    },
+  });
+}
+
+/** Derives all authority-bearing target fields from the actual validated account. */
+export async function derivePublicActivationTarget(
+  cfg: OpenClawConfig, runtime: ChannelRuntime, model: PublicSourceModel,
+): Promise<ActivationTarget> {
+  const reference = configuredAccount(cfg);
+  if (!reference.enabled) throw new Error('Worldspeaker channel is disabled');
+  const resolution = assertAccountReferenceCoherent(cfg, reference);
+  const loaded = await loadStartupConfig(reference.configFile);
+  assertAccountReferenceCoherent(cfg, reference);
+  assertConfiguredAgent(cfg, loaded.binding.agentId);
+  assertNoWorldspeakerRouteOverride(cfg);
+  const account: ResolvedAccount = {
+    ...loaded.companion, enabled: true, configurationHandshakeVersion: 1,
+    serverEndpoint: stringField(loaded.server, 'endpoint'), bearerSecret: loaded.bearerSecret,
+    binding: loaded.binding, configSetSha256: loaded.configSetSha256, abilityPolicy: loaded.abilityPolicy,
+    accountId: 'default', configFile: loaded.configFile,
+  };
+  loadedAccountResolutions.set(account, {
+    configSnapshot: cfg, configFile: loaded.configFile, configSetSha256: loaded.configSetSha256, binding: loaded.binding,
+  });
+  const { route } = resolvePlayerRoute(cfg, account, runtime, loaded.binding);
+  return Object.freeze({
+    configFile: loaded.configFile, configSetSha256: loaded.configSetSha256,
+    sessionKey: route.sessionKey, agentId: route.agentId,
+    bindingDigest: createHash('sha256').update(JSON.stringify({
+      accountId: 'default', configFile: loaded.configFile, configSetSha256: loaded.configSetSha256,
+      binding: loaded.binding, route: route.sessionKey, authority: resolution.authorityProjection, model,
+      models: cfg.models,
+    })).digest('hex'),
+  });
+}
+
+/** Programmatic opt-in after trusted host binding and external create-only enrollment.
+ * No receipt is minted here and existing history is never adopted. A failed
+ * selection leaves startup closed rather than reverting to legacy dispatch.
+ */
+export function configureAuthenticatedSource(verification: SourceEnrollment): void {
+  authenticatedSourceRequested = true;
+  selectedAuthenticatedSource = undefined;
+  selectedAuthenticatedSource = selectAuthenticatedSource(verification);
+}
+
+export function configurePublicAuthenticatedSource(verification: SourceEnrollment, model: PublicSourceModel): void {
+  authenticatedSourceRequested = true;
+  selectedAuthenticatedSource = undefined;
+  selectedAuthenticatedSource = selectPublicAuthenticatedSource(verification, model);
+}
 
 export function setAcknowledgementContextUpdater(updater: AcknowledgementContextUpdater): void {
   acknowledgementContextUpdater = updater;
@@ -541,6 +720,7 @@ export function setAcknowledgementContextUpdater(updater: AcknowledgementContext
 
 const channelBase: ChannelPlugin<AccountReference, unknown, unknown, 2> = {
   ...createChannelPluginBase({ id: CHANNEL_ID, config: channelConfig }),
+  ...{ authenticatedSourceAdapter },
   capabilities: { chatTypes: ['group'] },
   config: channelConfig,
   gateway: {
@@ -551,9 +731,26 @@ const channelBase: ChannelPlugin<AccountReference, unknown, unknown, 2> = {
       if (!reference.enabled) throw new Error('Worldspeaker channel is disabled');
       if (!(ctx.abortSignal instanceof AbortSignal)) throw new Error('WS-COMPAT-ACCOUNT-ABORT-SIGNAL-MISSING');
       if (ctx.abortSignal.aborted) return;
+      const permit = publicStartupPermit;
+      if (activationOwner && (!permit || permit.consumed || permit.selection !== selectedAuthenticatedSource))
+        throw new Error('WS-COMPAT-PUBLIC-ACTIVATION-REQUIRED');
+      if (permit) {
+        permit.assertCurrent();
+        assertAuthenticatedSourceSelectionCurrent(permit.selection);
+        permit.consumed = true;
+      }
       const lifetime = beginAccountLifetime(reference.accountId, ctx.abortSignal);
       try {
+        const sourceSelection = selectedAuthenticatedSource;
+        if (authenticatedSourceRequested && !sourceSelection)
+          throw new Error('WS-COMPAT-AUTHENTICATED-SOURCE-UNAVAILABLE');
         const loaded = await loadStartupConfig(reference.configFile);
+        if (permit) {
+          permit.assertCurrent();
+          assertAuthenticatedSourceSelectionCurrent(permit.selection);
+          if (loaded.configFile !== permit.target.configFile || loaded.configSetSha256 !== permit.target.configSetSha256)
+            throw new Error('WS-COMPAT-ACTIVATION-CONFIG-CHANGED');
+        }
         if (lifetime.stopping) return;
         // Recheck mutable host/account state after asynchronous file I/O and before any listener exists.
         const currentResolution = assertAccountReferenceCoherent(ctx.cfg, reference);
@@ -609,9 +806,9 @@ const channelBase: ChannelPlugin<AccountReference, unknown, unknown, 2> = {
           transportConfig,
           hostVersion,
           companionVersion,
-          (request, sendFinal, isLive, abilityDiscovery, abilityContext) => handlePlayerRequest(
+          (request, sendFinal, isLive, abilityDiscovery, abilityContext, authenticatedSource) => handlePlayerRequest(
             hostConfigSnapshot, account, runtime, request, sendFinal, isLive, updateAcknowledgementContext,
-            undefined, abilityDiscovery, abilityContext),
+            undefined, abilityDiscovery, abilityContext, undefined, authenticatedSource),
           (request, context) => 'phase' in context
             ? handlePlayerProgress(hostConfigSnapshot, account, runtime, request, context, updateAcknowledgementContext)
             : handlePlayerAcknowledgement(hostConfigSnapshot, account, runtime, request, context, updateAcknowledgementContext),
@@ -621,6 +818,7 @@ const channelBase: ChannelPlugin<AccountReference, unknown, unknown, 2> = {
           },
           undefined,
           accountWorkBudget,
+          sourceSelection,
         );
         lifetime.transport = transport;
         if (isLocalDevelopmentOverrideActive()) {
@@ -629,10 +827,16 @@ const channelBase: ChannelPlugin<AccountReference, unknown, unknown, 2> = {
           ctx.log?.warn?.(LOCAL_DEV_OVERRIDE_REFUSED_WARNING);
         }
         await transport.start();
+        if (permit) {
+          permit.assertCurrent();
+          assertAuthenticatedSourceSelectionCurrent(permit.selection);
+        }
         if (lifetime.stopping) return;
         transports.set(account.accountId, transport);
+        permit?.resolve();
         await lifetime.untilStopped;
       } finally {
+        permit?.reject(new Error('WS-COMPAT-ACTIVATION-ACCOUNT-STOPPED'));
         await finishAccountLifetime(lifetime);
       }
     },

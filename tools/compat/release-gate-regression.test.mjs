@@ -27,10 +27,8 @@ test('assembleRelease enforces approval when its verifier is excluded and reruns
         encoding: 'utf8',
         timeout: 300_000,
         maxBuffer: 16 * 1024 * 1024,
-        env: {
-          ...process.env,
-          GRADLE_USER_HOME: process.env.GRADLE_USER_HOME ?? join(repository, '.compat-cache/gradle'),
-        },
+        // Use the same default or explicitly configured cache as the main build.
+        env: { ...process.env },
       });
       const output = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
 

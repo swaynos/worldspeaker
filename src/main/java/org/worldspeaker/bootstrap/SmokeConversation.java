@@ -469,6 +469,17 @@ public final class SmokeConversation implements AutoCloseable {
         return AbilityExecutionGate.evaluate(proposal, firstReplyScheduler.monotonicNanos());
     }
 
+    /** Owner-local typed refusal only; no wire frame, SDK injection, or publication is performed. */
+    AbilityRequestAuthority.LocalDecisionEnvelope evaluateLocalAbilityDecision(
+            String requestId, byte[] encodedIntent, String operationId) {
+        ThreadBoundary.assertServerThread();
+        Request request = requests.liveRequests().stream()
+                .filter(candidate -> candidate.requestId.equals(requestId)).findFirst().orElse(null);
+        if (request == null || !request.abilityOwnerRegistered) return null;
+        return abilityIssuer.owner.decideLocal(request.abilityAuthority, request.abilityExpected,
+                encodedIntent, operationId, firstReplyScheduler.monotonicNanos());
+    }
+
     int retainedAbilityHoldsForTesting() { return abilityIssuer.retainedHoldsForTesting(); }
 
     int releaseRetainedAbilityHoldsForTesting() { return abilityIssuer.releaseRetainedHoldsForTesting(); }

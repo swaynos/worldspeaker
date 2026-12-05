@@ -402,6 +402,49 @@ class AbilityLimitLedgerTest {
     }
 
     @Test
+    void settledTargetCooldownSurvivesEveryModePairAndChangedGrantAndOwner() {
+        for (boolean initialVisual : new boolean[]{true, false}) {
+            for (boolean nextVisual : new boolean[]{true, false}) {
+                AtomicLong now = new AtomicLong(12_000_000_000L);
+                AbilityLimitLedger ledger = ledger(now);
+                Object originalOwner = new Object();
+                Object replacementOwner = new Object();
+                String target = id(1_751);
+                var first = lightningWithIntervals(now, 1_752, 1_753, 1_754, target,
+                        id(1_755), 30_000, 90_000, 1_000, initialVisual);
+                var held = ledger.reserve(first, originalOwner);
+                assertTrue(held.reserved());
+                assertTrue(ledger.consume(held.token(), originalOwner, first).started());
+                assertEquals(AbilityLimitLedger.SettlementResult.SETTLED,
+                        ledger.settle(held.token(), originalOwner, AbilityLimitLedger.Settlement.CONFIRMED, true));
+                now.addAndGet(TimeUnit.SECONDS.toNanos(61));
+                var base = lightningWithIntervals(now, 1_756, 1_757, 1_758, target,
+                        id(1_759), 30_000, 30_000, 1_000, nextVisual);
+                var changed = new AbilityLimitLedger.Demand(base.binding(), base.configurationHash(),
+                        base.serverEpochId(), 2, 2, 2, base.kind(), base.requesterId(), base.targetId(),
+                        base.requestId(), base.invocationId(), base.identityId(), "replacement-grant", 2,
+                        base.visualOnly(), base.placement(), base.requesterIntervalNanos(),
+                        base.targetIntervalNanos(), base.characterIntervalNanos(),
+                        base.deadlineAtNanos(), base.encodedIntentBytes());
+                var before = ledger.snapshotForTests();
+                var blocked = ledger.reserve(changed, replacementOwner);
+                assertEquals(AbilityLimitLedger.Reason.TARGET_RATE, blocked.reason());
+                assertEquals(29_000L, blocked.retryAfterMillis());
+                assertEquals(before, ledger.snapshotForTests());
+                var unrelatedDemand = lightningWithIntervals(now, 1_761, 1_762, 1_763,
+                        id(1_760), id(1_764), 30_000, 30_000, 1_000, nextVisual);
+                var unrelated = ledger.reserve(unrelatedDemand, replacementOwner);
+                assertTrue(unrelated.reserved(), "only the previously charged target is blocked");
+                assertTrue(ledger.release(unrelated.token(), replacementOwner));
+                now.addAndGet(TimeUnit.SECONDS.toNanos(29));
+                var boundary = ledger.reserve(changed, replacementOwner);
+                assertTrue(boundary.reserved(), "the retained 90-second target cooldown expires exactly");
+                assertTrue(ledger.release(boundary.token(), replacementOwner));
+            }
+        }
+    }
+
+    @Test
     void targetRateContendersPreserveLongerIntervalsAndAllowAnUnrelatedPair() {
         AtomicLong now = new AtomicLong(11_000_000_000L);
         AbilityLimitLedger ledger = ledger(now);

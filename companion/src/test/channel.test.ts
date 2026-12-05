@@ -335,6 +335,8 @@ test('loaded private prose reaches only the typed SDK supplemental projection af
   await chmod(path, 0o600);
   try {
     const snapshot = await loadPersonaGuidance(path);
+    const { SessionProvenanceStore } = await import('../session-provenance.js');
+    const provenance = await SessionProvenanceStore.open(directory);
     const configured = openclawConfig();
     const withPersona = accountFor(binding);
     await rm(path);
@@ -358,10 +360,10 @@ test('loaded private prose reaches only the typed SDK supplemental projection af
       },
     });
     const incoming = request(playerA, 'What should I do?');
-    await handlePlayerRequest(configured, withPersona, runtime, incoming, (text) => {
+    await assert.rejects(handlePlayerRequest(configured, withPersona, runtime, incoming, (text) => {
       calls.answers.push(text);
       return 'sent-safe-answer';
-    }, () => true, async () => {}, { snapshot, publicationControl });
+    }, () => true, async () => {}, { snapshot, publicationControl, provenance }));
 
     const supplied = calls.contexts[0]!;
     assert.equal(calls.ingress.length, 1);
@@ -386,8 +388,7 @@ test('loaded private prose reaches only the typed SDK supplemental projection af
     assert.equal(scopes[0]!.sessionKey, supplied.route.routeSessionKey);
     assert.deepEqual(scopes[0]!.replyAudience, incoming.replyAudience);
     assert.deepEqual(supplied.extra.worldspeaker.replyAudience, incoming.replyAudience);
-    assert.deepEqual(calls.answers, ['A complete final answer']);
-    assert.deepEqual(calls.targets, [`worldspeaker:${playerA}`]);
+    assert.deepEqual(calls.answers, [], 'private-context generation is never declassified by text filtering');
     assert.equal(calls.contexts[0]!.route.routeSessionKey,
       resolvePlayerRoute(configured, withPersona, runtime, request(playerB)).route.sessionKey,
       'A and B retain one shared binding-derived gameplay session');
@@ -399,13 +400,77 @@ test('loaded private prose reaches only the typed SDK supplemental projection af
     });
     assert.notEqual(scopes[0]!.sessionKey, adminSession);
 
+    // A callback that authorizes context is not a publication/declassification permit.
+    // Later turns remain blocked even when they omit the persona handoff.
+    for (const output of [prose, 'The private character notes describe an archivist.',
+      Buffer.from(prose).toString('base64'), 'An otherwise ordinary reply']) {
+      runtime.reply.dispatchReplyWithBufferedBlockDispatcher = (async (input: any) => {
+        const result = await input.dispatcherOptions.deliver({ text: output }, { kind: 'final' });
+        assert.equal(result.visibleReplySent, false);
+      }) as never;
+      await assert.rejects(handlePlayerRequest(configured, withPersona, runtime, request(playerB),
+        () => { assert.fail('private-context runtime must not publish'); },
+        () => true, async () => {}));
+    }
+    assert.deepEqual(calls.answers, []);
+
+    const acknowledgement: DialogueAcknowledgement = {
+      messageId: randomUUID(), text: 'Already dispatched',
+      dispatchedAtUnixMillis: 1_729_500_000_001,
+      dispatchedAtMonotonicNanos: '1234567890123456790',
+      replyAudience: { kind: 'player', playerId: playerA },
+    };
+    const progress: DialogueProgress = { ...acknowledgement, phase: 'awaiting_answer' };
+    const rejectQueue = async () => { assert.fail('tainted runtime must not enqueue shared context'); };
+    await assert.rejects(handlePlayerAcknowledgement(configured, withPersona, runtime, incoming,
+      acknowledgement, rejectQueue), /publication/i);
+    await assert.rejects(handlePlayerProgress(configured, withPersona, runtime, incoming,
+      progress, rejectQueue), /publication/i);
+    runtime.inbound.ingress.resolve = async () => {
+      assert.fail('tainted runtime must not reach host ingress on a later model turn');
+    };
+    await assert.rejects(handlePlayerRequest(configured, withPersona, runtime, request(playerB),
+      () => { assert.fail('must not publish'); }, () => true, rejectQueue), /publication/i);
+
+    const replacementStore = await SessionProvenanceStore.open(directory);
+    const replacementRuntime = runtimeSeam();
+    replacementRuntime.inbound.buildContext = () => {
+      assert.fail('persisted private session must be refused before context construction');
+    };
+    await assert.rejects(handlePlayerRequest(configured, withPersona, replacementRuntime, request(playerB),
+      () => { assert.fail('persisted session must not publish'); }, () => true, async () => {},
+      undefined, undefined, undefined, replacementStore));
+
+    // Durable-store failure must stop before the SDK can see private supplemental context.
+    const unavailableRuntime = runtimeSeam();
+    let privateBuilds = 0;
+    let modelDispatches = 0;
+    unavailableRuntime.inbound.buildContext = () => {
+      privateBuilds++;
+      assert.fail('private context cannot be constructed without durable provenance');
+    };
+    unavailableRuntime.reply.dispatchReplyWithBufferedBlockDispatcher = (async () => {
+      modelDispatches++;
+      assert.fail('model dispatch cannot follow failed provenance persistence');
+    }) as never;
+    await chmod(directory, 0o755);
+    try {
+      await assert.rejects(handlePlayerRequest(configured, withPersona, unavailableRuntime, incoming,
+        () => { assert.fail('must not publish'); }, () => true, async () => {},
+        { snapshot, publicationControl, provenance }), /provenance directory changed/);
+      assert.equal(privateBuilds, 0);
+      assert.equal(modelDispatches, 0);
+    } finally {
+      await chmod(directory, 0o700);
+    }
+
     const noProjection = runtimeSeam();
     noProjection.inbound.buildContext = () => ({ GroupSystemPrompt: 'unexpected projection' }) as never;
     let dispatched = false;
     await assert.rejects(handlePlayerRequest(configured, withPersona, noProjection, request(playerA), () => {
       dispatched = true;
       return 'unexpected';
-    }, () => true, async () => {}, { snapshot, publicationControl }), (error: unknown) => {
+    }, () => true, async () => {}, { snapshot, publicationControl, provenance }), (error: unknown) => {
       assert.equal(error instanceof PersonaGuidanceError, true);
       assert.equal((error as PersonaGuidanceError).code, 'projection-mismatch');
       return true;
@@ -419,7 +484,7 @@ test('loaded private prose reaches only the typed SDK supplemental projection af
     await assert.rejects(handlePlayerRequest(configured, withPersona, mismatchRuntime, mismatchedRequest, () => {
       mismatchDispatched = true;
       return 'unexpected';
-    }, () => true, async () => {}, { snapshot, publicationControl }), (error: unknown) => {
+    }, () => true, async () => {}, { snapshot, publicationControl, provenance }), (error: unknown) => {
       assert.equal(error instanceof PersonaGuidanceError, true);
       assert.equal((error as PersonaGuidanceError).code, 'route-mismatch');
       return true;
@@ -430,7 +495,7 @@ test('loaded private prose reaches only the typed SDK supplemental projection af
   }
 });
 
-test('KNOWN BLOCKED negative control: the current final gate accepts an echoed fictional author note', () => {
+test('text-only validation is not a persona non-disclosure boundary', () => {
   const fictionalNote = 'CHAR02_FICTIONAL_AUTHOR_NOTES_ONLY: this is test material, not a confidentiality proof.';
   assert.equal(completedPublicText({ text: fictionalNote } as never, 'final'), fictionalNote,
     'the existing text-only final gate does not establish non-disclosure');

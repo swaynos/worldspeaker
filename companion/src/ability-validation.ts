@@ -21,6 +21,45 @@ type RejectionReason = Extract<AbilityValidationDecision, { status: 'REJECTED' }
 /** Opaque owner-local handle. Production issuance is private to WorldspeakerTransport. */
 export type AbilityTrustedContextHandle = object;
 
+const LOCAL_DECISION_REASONS = [
+  'invalid_input', 'unsupported_contract', 'unsupported_state', 'permission_denied',
+  'target_unavailable', 'out_of_scope', 'protected_area', 'stale_context', 'rate_limited',
+  'concurrency_limited', 'deadline_expired', 'cancelled', 'storage_unavailable', 'execution_unavailable',
+] as const;
+export type LocalAbilityDecision = Readonly<{
+  kind: 'local_validation_decision';
+  status: 'rejected';
+  reasonCode: typeof LOCAL_DECISION_REASONS[number];
+  retryAfterMs: number | null;
+}>;
+
+/** Value validation only; no owner identity, outcome authority, or delivery permission. */
+export function validateLocalAbilityDecisionBytes(rawBytes: Uint8Array): LocalAbilityDecision | null {
+  if (!(rawBytes instanceof Uint8Array) || rawBytes.byteLength < 1 ||
+      rawBytes.byteLength > MAX_ABILITY_FRAME_BYTES) return null;
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(rawBytes);
+    if (text.startsWith('\ufeff')) return null;
+    const value = parseStrictJson(text, MAX_ABILITY_JSON_DEPTH);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const record = value as Record<string, unknown>;
+    const fields = ['kind', 'status', 'reasonCode', 'retryAfterMs'];
+    if (Object.keys(record).length !== fields.length || !fields.every(key => Object.hasOwn(record, key))) return null;
+    if (record.kind !== 'local_validation_decision' || record.status !== 'rejected' ||
+        typeof record.reasonCode !== 'string' ||
+        !LOCAL_DECISION_REASONS.some(reason => reason === record.reasonCode)) return null;
+    const retry = record.retryAfterMs;
+    if (retry !== null && (record.reasonCode !== 'rate_limited' || typeof retry !== 'number' ||
+        !Number.isSafeInteger(retry) || retry < 0 || retry > 30_000)) return null;
+    return Object.freeze({
+      kind: 'local_validation_decision', status: 'rejected',
+      reasonCode: record.reasonCode as LocalAbilityDecision['reasonCode'], retryAfterMs: retry as number | null,
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** Strictly parses untrusted intent. This function does not establish request authority. */
 export function validateAbilityIntent(rawBytes: Uint8Array): AbilityValidationDecision {
   if (!(rawBytes instanceof Uint8Array) || rawBytes.byteLength < 1 || rawBytes.byteLength > MAX_ABILITY_FRAME_BYTES) {

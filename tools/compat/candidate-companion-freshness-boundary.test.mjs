@@ -93,7 +93,6 @@ test('assembleCandidate rejects a stale TGZ before deleting output when packager
       maxBuffer: 16 * 1024 * 1024,
       env: {
         ...process.env,
-        GRADLE_USER_HOME: process.env.GRADLE_USER_HOME ?? join(repository, '.compat-cache/gradle'),
       },
     });
     const outputText = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
@@ -141,7 +140,7 @@ test('candidate action boundary rejects a stale inner preset before output mutat
       encoding: 'utf8',
       timeout: 300_000,
       maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, GRADLE_USER_HOME: process.env.GRADLE_USER_HOME ?? join(repository, '.compat-cache/gradle') },
+      env: { ...process.env },
     });
     const outputText = `${result.stdout ?? ''}\n${result.stderr ?? ''}`;
     assert.ifError(result.error);

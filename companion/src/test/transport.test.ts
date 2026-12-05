@@ -1076,6 +1076,42 @@ test('ACK attribution, audience, generation, and shape failures are denied befor
   }
 });
 
+test('ACK replay requires identical dispatched content, including embedded ACK evidence', async () => {
+  for (const embedded of [false, true]) {
+    const port = await availablePort();
+    const secret = randomBytes(32).toString('base64url');
+    const playerId = randomUUID();
+    const accepted = deferred<void>();
+    let calls = 0;
+    const transport = createTransport(port, secret, undefined, undefined, async () => {},
+      async () => { calls++; accepted.resolve(); });
+    let socket: WebSocket | undefined;
+    try {
+      await transport.start();
+      socket = new WebSocket(`ws://127.0.0.1:${port}`);
+      await authenticateSocket(socket, secret);
+      const request = createRequest(randomUUID(), playerId);
+      const ack = createAcknowledgement(request, randomUUID(), playerId);
+      const response = nextMessage(socket);
+      socket.send(JSON.stringify(embedded ? { ...request, acknowledgement: ack.acknowledgement } : request));
+      assert.equal((await response).type, 'dialogue.failure');
+      if (!embedded) socket.send(JSON.stringify(ack));
+      await accepted.promise;
+      // Ordered frames: identical duplicate remains inert, changed text closes the peer.
+      socket.send(JSON.stringify(ack));
+      const closed = waitForClose(socket);
+      socket.send(JSON.stringify({
+        ...ack, acknowledgement: { ...ack.acknowledgement, text: 'A different dispatched acknowledgement.' },
+      }));
+      assert.equal(await closed, true);
+      assert.equal(calls, 1);
+    } finally {
+      socket?.terminate();
+      await transport.close();
+    }
+  }
+});
+
 test('ACK context failure closes the Java peer and remains sticky across transport restart', async () => {
   const port = await availablePort();
   const secret = randomBytes(32).toString('base64url');

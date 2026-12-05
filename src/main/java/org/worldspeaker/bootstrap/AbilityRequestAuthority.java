@@ -2,6 +2,8 @@ package org.worldspeaker.bootstrap;
 
 import org.worldspeaker.ability.AbilityPolicyResolver;
 import org.worldspeaker.ability.AbilityValidation;
+import org.worldspeaker.ability.AbilityExecutionGate;
+import org.worldspeaker.ability.LocalAbilityDecision;
 import org.worldspeaker.compat.AbilityPolicy;
 
 import java.util.Map;
@@ -101,6 +103,45 @@ public final class AbilityRequestAuthority {
                     !validOperationId(operationId) || !matches(expected, admission) ||
                     !current(requestIdentity, admission)) return null;
             return new OperationProposal(this, registration.handle, admission, expected, operationId, intent);
+        }
+
+        /** Owner-local only. Invalid authority returns no envelope and cannot mint correlation. */
+        synchronized LocalDecisionEnvelope decideLocal(Handle handle, ExpectedContext expected,
+                                                        byte[] encodedIntent, String operationId, long nowNanos) {
+            State state = lookup(handle);
+            if (state == null || state.owner() != this) return null;
+            Admission admission = state.admission();
+            if (!matches(expected, admission) || !current(admission.requestIdentity(), admission) ||
+                    !safeRequesterMatch(admission)) return null;
+            AbilityValidation.Decision parsed = AbilityValidation.parse(encodedIntent);
+            LocalAbilityDecision decision;
+            if (parsed.status() != AbilityValidation.DecisionStatus.VALID) {
+                decision = new LocalAbilityDecision(
+                        parsed.reason() == AbilityValidation.Reason.UNSUPPORTED_CONTRACT
+                                ? LocalAbilityDecision.Reason.UNSUPPORTED_CONTRACT
+                                : LocalAbilityDecision.Reason.INVALID_INPUT, null);
+            } else {
+                OperationProposal proposal = propose(admission.requestIdentity(), expected, operationId, parsed.intent());
+                if (proposal == null) return null;
+                decision = LocalAbilityDecision.fromGate(AbilityExecutionGate.evaluate(proposal, nowNanos));
+            }
+            // Recheck after gate/fact callbacks. A retired request must not gain a fresh envelope.
+            if (!matches(expected, admission) || !current(admission.requestIdentity(), admission) ||
+                    !safeRequesterMatch(admission)) return null;
+            return new LocalDecisionEnvelope(admission, decision);
+        }
+
+        synchronized boolean ownsCurrent(Handle handle, ExpectedContext expected) {
+            State state = lookup(handle);
+            return state != null && state.owner() == this && matches(expected, state.admission()) &&
+                    current(state.admission().requestIdentity(), state.admission()) &&
+                    safeRequesterMatch(state.admission());
+        }
+
+        boolean isIsolatedForTesting() { return isolated; }
+
+        synchronized boolean retainsHandle(Handle handle) {
+            return registrations.values().stream().anyMatch(registration -> registration.handle == handle);
         }
 
         synchronized boolean isCurrent(Object requestIdentity, Admission admission) {
@@ -370,6 +411,35 @@ public final class AbilityRequestAuthority {
                                  long peerGeneration, long capturedAtNanos) {}
 
     /** Caller expectations are compared with owner-held identities; they never create authority. */
+    /** Correlation is copied only by Owner from its admission, never from intent fields. No send API. */
+    static final class LocalDecisionEnvelope {
+        private final java.util.UUID eventId;
+        private final String requestId;
+        private final String invocationId;
+        private final String audiencePlayerId;
+        private final long capturedAtNanos;
+        private final boolean liveOrigin;
+        private final LocalAbilityDecision decision;
+
+        private LocalDecisionEnvelope(Admission admission, LocalAbilityDecision decision) {
+            eventId = admission.packetCapture().eventId();
+            requestId = admission.requestId();
+            invocationId = admission.invocationId();
+            audiencePlayerId = admission.audiencePlayerId();
+            capturedAtNanos = admission.capturedAtNanos();
+            liveOrigin = admission.liveOrigin();
+            this.decision = decision;
+        }
+        java.util.UUID eventId() { return eventId; }
+        String requestId() { return requestId; }
+        String invocationId() { return invocationId; }
+        String audiencePlayerId() { return audiencePlayerId; }
+        long capturedAtNanos() { return capturedAtNanos; }
+        boolean liveOrigin() { return liveOrigin; }
+        String sourceComponent() { return "minecraft_server"; }
+        LocalAbilityDecision decision() { return decision; }
+    }
+
     public record ExpectedContext(Object requestIdentity, Object configurationSnapshot, String configurationHash,
                                   AbilityValidation.Binding binding, String requestId, String invocationId,
                                   String requesterId, String audiencePlayerId, String serverEpochId,

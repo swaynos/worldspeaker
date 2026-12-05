@@ -39,6 +39,11 @@ import { buildAbilityDiscovery, type AbilityDiscovery } from './ability-discover
 import type { AbilityTrustedContextHandle } from './ability-validation.js';
 import { resolveAbilityPolicy } from './ability-policy-resolver.js';
 import { STRIKE_LIGHTNING_ABILITY, type ValidatedAbilityInput } from './ability-catalogue.js';
+import {
+  createTransportSource, type AuthenticatedSourceSelection, type AuthenticatedRequestSource,
+  type PublicDispatchHandoff,
+} from './authenticated-source.js';
+import { isSafeCompletedText } from './public-dialogue.js';
 
 export type TransportConfig = Readonly<{
   enabled: boolean;
@@ -61,6 +66,7 @@ export type DialogueRequestHandler = (
   isLive: () => boolean,
   abilityDiscovery: AbilityDiscovery,
   abilityContext: AbilityTrustedContextHandle,
+  authenticatedSource?: AuthenticatedRequestSource,
 ) => Promise<void>;
 
 /** A settled, request-owned refusal; it does not imply loss of shared host/session state. */
@@ -102,6 +108,7 @@ type Peer = {
   retainedInvocationAttribution: Map<string, { requestId: string; playerId: string }>;
   cancelledRequests: Set<string>;
   abilityContexts: Map<string, object>;
+  authenticatedSources: Map<string, AuthenticatedRequestSource>;
 };
 
 type OwnedAbilityContext = Readonly<{
@@ -125,6 +132,29 @@ type OwnedAbilityContext = Readonly<{
 // This registry belongs to the accepted transport request owner. Handles are
 // opaque WeakMap keys and are never attached to a wire frame or model context.
 const ownedAbilityContexts = new WeakMap<object, OwnedAbilityContext>();
+export type AuthenticatedFrameSnapshot = Readonly<{ kind: 'accepted-worldspeaker-frame' }>;
+const authenticatedFrames = new WeakMap<object, Readonly<{
+  frame: string; request: DialogueRequest; isCurrent: () => boolean; abilityDiscovery: AbilityDiscovery;
+  publication: PublicDispatchHandoff;
+}>>();
+export type AuthenticatedReportSnapshot = Readonly<{ kind: 'accepted-worldspeaker-report' }>;
+const authenticatedReports = new WeakMap<object, Readonly<{
+  source: AuthenticatedRequestSource; frame: string;
+}>>();
+
+/** Accepted report custody deliberately outlives request cancellation. */
+export function readAuthenticatedReport(snapshot: AuthenticatedReportSnapshot) {
+  const owned = authenticatedReports.get(snapshot);
+  if (!owned) throw new Error('authenticated transport report unavailable');
+  return owned;
+}
+
+/** Consumption only. No exported issuer accepts caller-supplied bytes or liveness. */
+export function readAuthenticatedFrame(snapshot: AuthenticatedFrameSnapshot) {
+  const owned = authenticatedFrames.get(snapshot);
+  if (!owned || !owned.isCurrent()) throw new Error('authenticated transport snapshot unavailable');
+  return owned;
+}
 
 export type AbilityContextExpectation = Readonly<{
   request?: DialogueRequest;
@@ -212,6 +242,7 @@ export class WorldspeakerTransport {
   private closeTask: Promise<void> | undefined;
   private inboundExceptionDiagnostics = 0;
   private readonly sharedWork: SharedWorkState;
+  private readonly authenticatedSource: ReturnType<typeof createTransportSource> | undefined;
 
   constructor(
     config: TransportConfig,
@@ -222,9 +253,11 @@ export class WorldspeakerTransport {
     private readonly onStatus: TransportStatus,
     private readonly monotonicNow: MonotonicNow = systemMonotonicNow,
     private readonly workBudget: HostWorkBudget = new HostWorkBudget(),
+    authenticatedSource?: AuthenticatedSourceSelection,
   ) {
     this.config = freezeTransportConfig(config);
     this.sharedWork = sharedWorkState(this.workBudget);
+    this.authenticatedSource = authenticatedSource === undefined ? undefined : createTransportSource(authenticatedSource);
   }
 
   async start(): Promise<void> {
@@ -292,6 +325,7 @@ export class WorldspeakerTransport {
       retainedInvocationAttribution: new Map(),
       cancelledRequests: new Set(),
       abilityContexts: new Map(),
+      authenticatedSources: new Map(),
       handshakeTimer: setTimeout(() => this.rejectPeer(peer, 4001, 'handshake timeout'), HANDSHAKE_TIMEOUT_MS),
     };
     this.peer = peer;
@@ -363,9 +397,10 @@ export class WorldspeakerTransport {
           liveTarget.request.event.playerId !== acknowledgementFrame.playerId) {
         return this.rejectPeer(peer, 4002, 'acknowledgement attribution mismatch');
       }
-      const priorMessageId = peer.acknowledgementIds.get(acknowledgementFrame.requestId);
-      if (priorMessageId !== undefined) {
-        if (priorMessageId !== acknowledgementFrame.acknowledgement.messageId) {
+      const signature = acknowledgementIdentity(acknowledgementFrame.acknowledgement);
+      const priorSignature = peer.acknowledgementIds.get(acknowledgementFrame.requestId);
+      if (priorSignature !== undefined) {
+        if (priorSignature !== signature) {
           this.rejectPeer(peer, 4002, 'acknowledgement replay rejected');
         }
         return;
@@ -375,12 +410,14 @@ export class WorldspeakerTransport {
         this.failContextUpdates();
         return;
       }
-      peer.acknowledgementIds.set(acknowledgementFrame.requestId, acknowledgementFrame.acknowledgement.messageId);
+      peer.acknowledgementIds.set(acknowledgementFrame.requestId, signature);
       const targetSnapshot = liveTarget.request;
       const acknowledgementSnapshot = snapshotAcknowledgement(acknowledgementFrame.acknowledgement);
+      const sourceReport = this.captureSourceReport(peer, acknowledgementFrame.requestId, frameBytes.toString('utf8'));
       void this.queueSharedWork(async () => {
         try {
-          await this.runAcknowledgementHandler(targetSnapshot, acknowledgementSnapshot);
+          if (sourceReport) await this.enqueueSourceReport(sourceReport);
+          else await this.runAcknowledgementHandler(targetSnapshot, acknowledgementSnapshot);
         } finally {
           release();
         }
@@ -420,9 +457,11 @@ export class WorldspeakerTransport {
       peer.progressCounts.set(progressFrame.requestId, progressCount + 1);
       const targetSnapshot = contextTarget(retainedRequest);
       const progressSnapshot = snapshotProgress(progressFrame.progress);
+      const sourceReport = this.captureSourceReport(peer, progressFrame.requestId, frameBytes.toString('utf8'));
       void this.queueSharedWork(async () => {
         try {
-          await this.runProgressHandler(targetSnapshot, progressSnapshot);
+          if (sourceReport) await this.enqueueSourceReport(sourceReport);
+          else await this.runProgressHandler(targetSnapshot, progressSnapshot);
         } finally {
           release();
         }
@@ -529,7 +568,26 @@ export class WorldspeakerTransport {
     peer.requestDeadlines.set(request.requestId, this.monotonicNow() + 30_000);
     const target = this.rememberAcknowledgementTarget(peer, request);
     const acknowledgement = request.acknowledgement;
-    if (acknowledgement !== null) peer.acknowledgementIds.set(request.requestId, acknowledgement.messageId);
+    if (acknowledgement !== null) peer.acknowledgementIds.set(request.requestId, acknowledgementIdentity(acknowledgement));
+    if (this.authenticatedSource) {
+      try {
+        const isLive = () => this.isLive(peer, request);
+        const discovery = buildAbilityDiscovery({
+          binding: this.config.binding, request, policy: this.config.abilityPolicy, isLive,
+        }).value;
+        const snapshot = Object.freeze({ kind: 'accepted-worldspeaker-frame' as const });
+        authenticatedFrames.set(snapshot, Object.freeze({
+          frame: frameBytes.toString('utf8'), request, isCurrent: isLive, abilityDiscovery: discovery,
+          publication: this.publicationHandoff(peer, request),
+        }));
+        peer.authenticatedSources.set(request.requestId,
+          this.authenticatedSource.capture(snapshot));
+      } catch {
+        releaseHost();
+        this.failContextUpdates('WS-COMPAT-AUTHENTICATED-SOURCE-UNAVAILABLE');
+        return;
+      }
+    }
     this.queueSharedWork(() => this.runRequest(peer, request, target, releaseHost));
   }
 
@@ -544,7 +602,7 @@ export class WorldspeakerTransport {
       // An embedded ACK is accepted with the request and owns an immutable context
       // snapshot. Dispatch that accepted update even if cancellation retires the
       // substantive request while it waits behind earlier shared work.
-      if (request.acknowledgement !== null) {
+      if (request.acknowledgement !== null && !this.authenticatedSource) {
         const releaseAcknowledgement = this.workBudget.tryAcquire('acknowledgement');
         if (!releaseAcknowledgement) {
           this.failContextUpdates();
@@ -566,7 +624,7 @@ export class WorldspeakerTransport {
         if (isLive()) this.sendFailure(peer, request);
         return;
       }
-      for (const progress of request.progressContext) {
+      for (const progress of this.authenticatedSource ? [] : request.progressContext) {
         const releaseProgress = this.workBudget.tryAcquire('acknowledgement');
         if (!releaseProgress) {
           this.failContextUpdates('WS-COMPAT-PROGRESS-CONTEXT-UPDATE-FAILED');
@@ -599,8 +657,8 @@ export class WorldspeakerTransport {
          return;
        }
        if (!isLive()) return;
-       await this.handleRequest(request, (text) => this.sendAnswer(peer, request, text), isLive,
-          admittedDiscovery, abilityContext);
+        await this.handleRequest(request, (text) => this.sendAnswer(peer, request, text), isLive,
+           admittedDiscovery, abilityContext, peer.authenticatedSources.get(request.requestId));
       if (isLive()) this.sendFailure(peer, request);
     } catch (error) {
       if (error instanceof RequestLocalDialogueFailure) {
@@ -616,6 +674,29 @@ export class WorldspeakerTransport {
         peer.abilityContexts.delete(request.requestId);
       }
       releaseHost();
+    }
+  }
+
+  private captureSourceReport(peer: Peer, requestId: string, frame: string) {
+    if (!this.authenticatedSource) return undefined;
+    const source = peer.authenticatedSources.get(requestId);
+    const snapshot = Object.freeze({ kind: 'accepted-worldspeaker-report' as const });
+    if (source) authenticatedReports.set(snapshot, Object.freeze({ source, frame }));
+    // Never downgrade a selected private report into ordinary queue text.
+    const report = source
+      ? this.authenticatedSource.captureReport(snapshot)
+      : Promise.reject(new Error('authenticated request source missing'));
+    void report.catch(() => {});
+    return report;
+  }
+
+  private async enqueueSourceReport(report: ReturnType<ReturnType<typeof createTransportSource>['captureReport']>) {
+    try {
+      if (!this.authenticatedSource) throw new Error('authenticated source unavailable');
+      await this.authenticatedSource.enqueueReport(report);
+    } catch {
+      this.failContextUpdates();
+      throw new Error('authenticated server report update failed');
     }
   }
 
@@ -868,6 +949,7 @@ export class WorldspeakerTransport {
   }
 
   private sendAnswer(peer: Peer, request: DialogueRequest, text: string): string | null {
+    if (this.authenticatedSource) return null;
     if (!this.isLive(peer, request) ||
         typeof text !== 'string' || text.trim().length === 0 || text.length > 2048 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text)) return null;
     const messageId = randomUUID();
@@ -889,8 +971,62 @@ export class WorldspeakerTransport {
     return messageId;
   }
 
+  /** Only an accepted frame snapshot can convey this single-attempt writer to the
+   * host. It is never exposed through sendFinal, generic sends, or the handler.
+   * "written" means ws write callback completion, not Minecraft/player receipt.
+   */
+  private publicationHandoff(peer: Peer, request: DialogueRequest): PublicDispatchHandoff {
+    let attempted = false;
+    return Object.freeze({
+      handoff: async (output): ReturnType<PublicDispatchHandoff['handoff']> => {
+        if (attempted) return { status: 'not-enqueued' };
+        attempted = true;
+        if (!output || output.requestId !== request.requestId || output.invocationId !== request.invocationId ||
+            typeof output.text !== 'string' || !isSafeCompletedText(output.text) ||
+            !this.isLive(peer, request) || peer.socket.readyState !== WebSocket.OPEN)
+          return { status: 'not-enqueued' };
+        const messageId = randomUUID();
+        const serialized = JSON.stringify({
+          type: 'dialogue.message', protocol: DEPLOYMENT.protocol, messageId,
+          requestId: request.requestId, invocationId: request.invocationId, characterId: request.characterId,
+          replyAudience: request.replyAudience, kind: 'answer', text: output.text,
+        });
+        const bytes = Buffer.byteLength(serialized, 'utf8');
+        if (bytes > MAX_FRAME_BYTES || peer.socket.bufferedAmount + bytes > MAX_FRAME_BYTES * 16)
+          return { status: 'not-enqueued' };
+        // Once send is attempted there is no fallback failure or automatic replay,
+        // even if cancellation/connection loss races the write callback.
+        peer.requests.delete(request.requestId);
+        peer.requestDeadlines.delete(request.requestId);
+        peer.abilityContexts.delete(request.requestId);
+        return await new Promise((resolve) => {
+          let settled = false;
+          const finish = (written: boolean) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            peer.socket.off('close', unknown);
+            peer.socket.off('error', unknown);
+            if (!written) this.failContextUpdates('WS-COMPAT-PUBLICATION-UNKNOWN');
+            resolve(written ? { status: 'written', messageId } : { status: 'unknown', messageId });
+          };
+          const unknown = () => finish(false);
+          const timer = setTimeout(unknown, 5_000);
+          peer.socket.once('close', unknown);
+          peer.socket.once('error', unknown);
+          try {
+            peer.socket.send(serialized, { compress: false }, (error) => finish(!error));
+          } catch {
+            finish(false);
+          }
+        });
+      },
+    });
+  }
+
   /** Generic sends are disabled; only the retained request-owned dispatcher may publish. */
   sendTextForTarget(target: string, text: string): string | null {
+    if (this.authenticatedSource) return null;
     void target;
     void text;
     return null;
@@ -1238,6 +1374,14 @@ function snapshotProgress(progress: DialogueProgress): DialogueProgress {
     ...progress,
     replyAudience: Object.freeze({ ...progress.replyAudience }),
   });
+}
+
+function acknowledgementIdentity(acknowledgement: DialogueAcknowledgement): string {
+  return JSON.stringify([
+    acknowledgement.messageId, acknowledgement.text, acknowledgement.dispatchedAtUnixMillis,
+    acknowledgement.dispatchedAtMonotonicNanos, acknowledgement.replyAudience.kind,
+    acknowledgement.replyAudience.playerId,
+  ]);
 }
 
 function progressIdentity(requestId: string, playerId: string, progress: DialogueProgress): string {

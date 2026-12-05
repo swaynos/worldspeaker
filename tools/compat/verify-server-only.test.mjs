@@ -520,7 +520,7 @@ test('assembleCandidate rechecks a bad remapped JAR when verifyServerOnly is exc
       cwd: fixture,
       timeoutMs: 300_000,
       maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, GRADLE_USER_HOME: process.env.GRADLE_USER_HOME ?? join(repository, '.compat-cache/gradle') },
+      env: { ...process.env },
       testLabel: 'server-only-candidate-boundary',
     });
     recordFailureEvidence(result);
@@ -565,7 +565,7 @@ test('assembleRelease rechecks bytecode before output mutation when verifyReleas
       cwd: fixture,
       timeoutMs: 300_000,
       maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, GRADLE_USER_HOME: process.env.GRADLE_USER_HOME ?? join(repository, '.compat-cache/gradle') },
+      env: { ...process.env },
       testLabel: 'server-only-release-boundary',
     });
     recordFailureEvidence(result);

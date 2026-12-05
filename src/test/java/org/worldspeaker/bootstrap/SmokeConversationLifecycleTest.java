@@ -283,6 +283,28 @@ class SmokeConversationLifecycleTest {
     }
 
     @Test
+    void localDecisionAdapterUsesPrivateIssuerWithoutPublishingMachineResults() {
+        try (Harness harness = new Harness(30, false, abilityPolicy(), AbilityOwnerTestMode.NORMAL_ISOLATED)) {
+            harness.admit("Evaluate a local refusal");
+            harness.tickAt(START_NANOS);
+            GameLoopMailbox.ActiveRequest active = harness.mailbox.activeRequest();
+            assertNotNull(active);
+            var local = harness.conversation.evaluateLocalAbilityDecision(active.requestId(),
+                    observeIntent(PLAYER_ID).getBytes(java.nio.charset.StandardCharsets.UTF_8), QUERY_A);
+            assertNotNull(local);
+            assertEquals(active.requestId(), local.requestId());
+            assertEquals(org.worldspeaker.ability.LocalAbilityDecision.Reason.EXECUTION_UNAVAILABLE,
+                    local.decision().reason());
+            assertEquals(1, harness.abilityLedger.holdCountersForTests().successfulReservations());
+            assertEquals(1, harness.abilityLedger.holdCountersForTests().preStartReleases());
+            assertEquals(0, harness.abilityLedger.snapshotForTests().chargedNodes());
+            assertEquals(0, harness.abilityLedger.snapshotForTests().inFlight());
+            assertEquals(0, harness.socket.sendCount("ability.result"));
+            assertNull(harness.conversation.evaluateLocalAbilityDecision("unknown-request", new byte[0], QUERY_B));
+        }
+    }
+
+    @Test
     void normalPrivateIssuerRejectsRevocationAndMissingFactsBeforeAnyReservation() {
         try (Harness revoked = new Harness(30, false, abilityPolicy(), AbilityOwnerTestMode.NORMAL_ISOLATED)) {
             revoked.admit("Revoke the synthetic owner before the gate check");
