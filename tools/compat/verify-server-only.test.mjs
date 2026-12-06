@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { decodeModifiedUtf8, parseClassFile, readZipEntries, verifyJar } from './verify-server-only.mjs';
@@ -48,7 +48,21 @@ test('strict modified UTF-8 decoder rejects malformed and forbidden byte sequenc
   }
 });
 
-test('compiled malformed modified UTF-8 constant is rejected by the CLI in a copy of the remapped JAR', () => {
+test('Java 25 bytecode is accepted while future and preview class versions fail closed', () => {
+  const bytes = compileClass({
+    'org/worldspeaker/probe/VersionProbe.java': 'package org.worldspeaker.probe; public final class VersionProbe {}',
+  }, 'org/worldspeaker/probe/VersionProbe.class');
+  assert.equal(bytes.readUInt16BE(6), 69);
+  assert.doesNotThrow(() => parseClassFile(bytes, 'VersionProbe.class'));
+  const future = Buffer.from(bytes);
+  future.writeUInt16BE(70, 6);
+  assert.throws(() => parseClassFile(future, 'VersionProbe.class'), /unsupported class version=70/);
+  const preview = Buffer.from(bytes);
+  preview.writeUInt16BE(0xffff, 4);
+  assert.throws(() => parseClassFile(preview, 'VersionProbe.class'), /unsupported class version=69.65535/);
+});
+
+test('compiled malformed modified UTF-8 constant is rejected by the CLI in a copy of the native JAR', () => {
   assert.ok(existsSync(artifact), 'run ./gradlew -PlocalDevelopment=true verifyServerOnly before this regression');
   const probe = compileClass({
     'org/worldspeaker/probe/Probe.java': 'package org.worldspeaker.probe; public final class Probe { public static final String VALUE = "SAFE"; }',
@@ -77,7 +91,7 @@ test('compiled malformed modified UTF-8 constant is rejected by the CLI in a cop
   }
 });
 
-test('compiled remapped JAR passes bounded ZIP, metadata, and mapped-symbol inspection', () => {
+test('compiled native JAR passes bounded ZIP, metadata, and official-symbol inspection', () => {
   assert.ok(existsSync(artifact), 'run ./gradlew -PlocalDevelopment=true verifyServerOnly before this suite');
   const result = verifyJar(artifact);
   assert.equal(result.sha256, createHash('sha256').update(readFileSync(artifact)).digest('hex'));
@@ -100,7 +114,10 @@ test('command receipt handlers capture enclosing packets with void ModifyArgs si
     const method = parsed.methods.find((candidate) => candidate.name === name);
     assert.ok(method, `missing ${name}`);
     assert.equal(method.access, 0x0002);
-    assert.match(method.descriptor, /^\(Lorg\/spongepowered\/asm\/mixin\/injection\/invoke\/arg\/Args;Lnet\/minecraft\/class_\d+;\)V$/);
+    const packet = name === 'worldspeaker$bindUnsignedCommandReceipt'
+      ? 'ServerboundChatCommandPacket' : 'ServerboundChatCommandSignedPacket';
+    assert.equal(method.descriptor,
+      `(Lorg/spongepowered/asm/mixin/injection/invoke/arg/Args;Lnet/minecraft/network/protocol/game/${packet};)V`);
     const brokenDescriptor = method.descriptor.replace(
       'Lorg/spongepowered/asm/mixin/injection/invoke/arg/Args;', 'Ljava/lang/Runnable;'
     ).replace(/V$/, 'Ljava/lang/Runnable;');
@@ -132,6 +149,25 @@ test('production JAR pins the bounded private-file helper bytes', () => {
   assertRejected(mutated, 'private-reader-resource-invalid', 'org/worldspeaker/compat/private-file-reader.mjs');
 });
 
+test('native mixin targets and injection selectors remain pinned without a refmap', () => {
+  const changes = [
+    ['ServerPlayNetworkHandlerInvocationMixin', 'handleChat', 'handlePunch'],
+    ['ServerPlayNetworkHandlerInvocationMixin',
+      'Lnet/minecraft/server/network/ServerGamePacketListenerImpl;tryHandleChat(Ljava/lang/String;ZLjava/lang/Runnable;)V',
+      'Lnet/minecraft/server/network/ServerGamePacketListenerImpl;tryHandleChat(Ljava/lang/String;Ljava/lang/Runnable;)V'],
+    ['SignedMessageCaptureMixin', 'removeSignature', 'unreviewedOperation'],
+    ['ChatMessageC2SPacketCaptureMixin',
+      'Lnet/minecraft/network/protocol/game/ServerboundChatPacket;',
+      'Lnet/minecraft/network/protocol/game/ServerboundChatCommandPacket;'],
+  ];
+  for (const [name, before, after] of changes) {
+    const entries = validEntries();
+    const entry = `org/worldspeaker/mixin/${name}.class`;
+    entries.set(entry, replaceClassUtf8(entries.get(entry), before, after));
+    assertRejected(entries, 'mixin-native-target-invalid', entry);
+  }
+});
+
 test('packaged mixin allowlist is limited to reviewed server packet-capture and CommandOutput seams', () => {
   const entries = validEntries();
   const fabric = JSON.parse(entries.get('fabric.mod.json').toString('utf8'));
@@ -141,8 +177,7 @@ test('packaged mixin allowlist is limited to reviewed server packet-capture and 
     required: true,
     minVersion: '0.8.5',
     package: 'org.worldspeaker.mixin',
-    compatibilityLevel: 'JAVA_21',
-    refmap: 'worldspeaker-refmap.json',
+    compatibilityLevel: 'JAVA_25',
     mixins: [
       'ServerCommandSourceOutputAccessor',
       'ChatMessageC2SPacketCaptureMixin',
@@ -165,11 +200,16 @@ test('packaged mixin allowlist is limited to reviewed server packet-capture and 
   broadenedConfig.set('worldspeaker.mixins.json', jsonBytes(mixin));
   assertRejected(broadenedConfig, 'metadata-mixin-boundary-invalid');
 
-  const alteredRefmap = new Map(entries);
-  const refmap = JSON.parse(alteredRefmap.get('worldspeaker-refmap.json').toString('utf8'));
-  refmap.mappings['org/worldspeaker/mixin/ServerCommandSourceOutputAccessor'].output = 'inventedField';
-  alteredRefmap.set('worldspeaker-refmap.json', jsonBytes(refmap));
-  assertRejected(alteredRefmap, 'metadata-mixin-boundary-invalid');
+  assert.equal(entries.has('worldspeaker-refmap.json'), false);
+  const staleRefmap = new Map(entries);
+  staleRefmap.set('worldspeaker-refmap.json', jsonBytes({ mappings: {} }));
+  assertRejected(staleRefmap, 'metadata-mixin-boundary-invalid');
+  const refmapConfig = new Map(entries);
+  refmapConfig.set('worldspeaker.mixins.json', jsonBytes({
+    ...JSON.parse(entries.get('worldspeaker.mixins.json').toString('utf8')),
+    refmap: 'worldspeaker-refmap.json',
+  }));
+  assertRejected(refmapConfig, 'metadata-mixin-boundary-invalid');
 
   const missingAccessor = new Map(entries);
   missingAccessor.delete('org/worldspeaker/mixin/ServerCommandSourceOutputAccessor.class');
@@ -200,32 +240,32 @@ test('only the reviewed Fabric END_SERVER_TICK registration is allowed; unbounde
   assertRejected(rejected, 'unknown-game-api-reference', 'MinecraftServer#execute');
 });
 
-test('only reviewed inherited ServerPlayerEntity liveness and block-position accessors are allowed', () => {
+test('only reviewed inherited ServerPlayer liveness and block-position accessors are allowed', () => {
   const probe = compileClass({
-    'net/minecraft/class_3222.java': 'package net.minecraft; public class class_3222 { public boolean method_5805() { return true; } public int method_31477() { return 0; } public int method_31478() { return 0; } public int method_31479() { return 0; } }',
-    'org/worldspeaker/probe/PlayerObservationProbe.java': 'package org.worldspeaker.probe; public final class PlayerObservationProbe { public int observe(net.minecraft.class_3222 player) { return (player.method_5805() ? 1 : 0) + player.method_31477() + player.method_31478() + player.method_31479(); } }',
+    'net/minecraft/server/level/ServerPlayer.java': 'package net.minecraft.server.level; public class ServerPlayer { public boolean isAlive() { return true; } public int getBlockX() { return 0; } public int getBlockY() { return 0; } public int getBlockZ() { return 0; } }',
+    'org/worldspeaker/probe/PlayerObservationProbe.java': 'package org.worldspeaker.probe; public final class PlayerObservationProbe { public int observe(net.minecraft.server.level.ServerPlayer player) { return (player.isAlive() ? 1 : 0) + player.getBlockX() + player.getBlockY() + player.getBlockZ(); } }',
   }, 'org/worldspeaker/probe/PlayerObservationProbe.class');
   const accepted = validEntries();
   accepted.set('org/worldspeaker/probe/PlayerObservationProbe.class', probe);
   assert.doesNotThrow(() => verifyFixtureEntries(accepted));
 });
 
-test('only reviewed intermediary player-death callback types map to LivingEntity and DamageSource', () => {
+test('only reviewed official player-death callback types are allowed', () => {
   const probe = compileClass({
-    'net/minecraft/class_1309.java': 'package net.minecraft; public class class_1309 {}',
-    'net/minecraft/class_1282.java': 'package net.minecraft; public class class_1282 {}',
-    'org/worldspeaker/probe/PlayerDeathTypesProbe.java': 'package org.worldspeaker.probe; public interface PlayerDeathTypesProbe { void afterDeath(net.minecraft.class_1309 entity, net.minecraft.class_1282 source); }',
+    'net/minecraft/world/entity/LivingEntity.java': 'package net.minecraft.world.entity; public class LivingEntity {}',
+    'net/minecraft/world/damagesource/DamageSource.java': 'package net.minecraft.world.damagesource; public class DamageSource {}',
+    'org/worldspeaker/probe/PlayerDeathTypesProbe.java': 'package org.worldspeaker.probe; public interface PlayerDeathTypesProbe { void afterDeath(net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.damagesource.DamageSource source); }',
   }, 'org/worldspeaker/probe/PlayerDeathTypesProbe.class');
   const accepted = validEntries();
   accepted.set('org/worldspeaker/probe/PlayerDeathTypesProbe.class', probe);
   assert.doesNotThrow(() => verifyFixtureEntries(accepted));
 });
 
-test('only the reviewed inherited ServerWorld registry-key accessor is allowed', () => {
+test('only the reviewed inherited ServerLevel dimension-key accessor is allowed', () => {
   const probe = compileClass({
-    'net/minecraft/class_5321.java': 'package net.minecraft; public final class class_5321 {}',
-    'net/minecraft/class_3218.java': 'package net.minecraft; public class class_3218 { public class_5321 method_27983() { return null; } }',
-    'org/worldspeaker/probe/ServerWorldKeyProbe.java': 'package org.worldspeaker.probe; public final class ServerWorldKeyProbe { public Object key(net.minecraft.class_3218 world) { return world.method_27983(); } }',
+    'net/minecraft/resources/ResourceKey.java': 'package net.minecraft.resources; public final class ResourceKey {}',
+    'net/minecraft/server/level/ServerLevel.java': 'package net.minecraft.server.level; public class ServerLevel { public net.minecraft.resources.ResourceKey dimension() { return null; } }',
+    'org/worldspeaker/probe/ServerWorldKeyProbe.java': 'package org.worldspeaker.probe; public final class ServerWorldKeyProbe { public Object key(net.minecraft.server.level.ServerLevel world) { return world.dimension(); } }',
   }, 'org/worldspeaker/probe/ServerWorldKeyProbe.class');
   const accepted = validEntries();
   accepted.set('org/worldspeaker/probe/ServerWorldKeyProbe.class', probe);
@@ -235,11 +275,11 @@ test('only the reviewed inherited ServerWorld registry-key accessor is allowed',
 test('only the exact Fabric player dimension-change and respawn invalidation hooks are allowed', () => {
   const lifecycle = compileClass({
     'net/fabricmc/fabric/api/event/Event.java': 'package net.fabricmc.fabric.api.event; public interface Event<T> { void register(T listener); }',
-    'net/minecraft/server/network/ServerPlayerEntity.java': 'package net.minecraft.server.network; public class ServerPlayerEntity {}',
-    'net/minecraft/server/world/ServerWorld.java': 'package net.minecraft.server.world; public class ServerWorld {}',
-    'net/fabricmc/fabric/api/entity/event/v1/ServerEntityWorldChangeEvents.java': 'package net.fabricmc.fabric.api.entity.event.v1; public final class ServerEntityWorldChangeEvents { public interface AfterPlayerChange { void afterChangeWorld(net.minecraft.server.network.ServerPlayerEntity player, net.minecraft.server.world.ServerWorld origin, net.minecraft.server.world.ServerWorld destination); } public static final net.fabricmc.fabric.api.event.Event<AfterPlayerChange> AFTER_PLAYER_CHANGE_WORLD = null; public static final net.fabricmc.fabric.api.event.Event<AfterPlayerChange> BEFORE_PLAYER_CHANGE_WORLD = null; }',
-    'net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents.java': 'package net.fabricmc.fabric.api.entity.event.v1; public final class ServerPlayerEvents { public interface AfterRespawn { void afterRespawn(net.minecraft.server.network.ServerPlayerEntity oldPlayer, net.minecraft.server.network.ServerPlayerEntity newPlayer, boolean alive); } public static final net.fabricmc.fabric.api.event.Event<AfterRespawn> AFTER_RESPAWN = null; }',
-    'org/worldspeaker/probe/PlayerLifecycleProbe.java': 'package org.worldspeaker.probe; public final class PlayerLifecycleProbe { public void register() { net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> close(player)); net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> close(newPlayer)); } private void close(net.minecraft.server.network.ServerPlayerEntity player) {} }',
+    'net/minecraft/server/level/ServerPlayer.java': 'package net.minecraft.server.level; public class ServerPlayer {}',
+    'net/minecraft/server/level/ServerLevel.java': 'package net.minecraft.server.level; public class ServerLevel {}',
+    'net/fabricmc/fabric/api/entity/event/v1/ServerEntityLevelChangeEvents.java': 'package net.fabricmc.fabric.api.entity.event.v1; public final class ServerEntityLevelChangeEvents { public interface AfterPlayerChange { void afterChangeLevel(net.minecraft.server.level.ServerPlayer player, net.minecraft.server.level.ServerLevel origin, net.minecraft.server.level.ServerLevel destination); } public static final net.fabricmc.fabric.api.event.Event<AfterPlayerChange> AFTER_PLAYER_CHANGE_LEVEL = null; public static final net.fabricmc.fabric.api.event.Event<AfterPlayerChange> BEFORE_PLAYER_CHANGE_LEVEL = null; }',
+    'net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents.java': 'package net.fabricmc.fabric.api.entity.event.v1; public final class ServerPlayerEvents { public interface AfterRespawn { void afterRespawn(net.minecraft.server.level.ServerPlayer oldPlayer, net.minecraft.server.level.ServerPlayer newPlayer, boolean alive); } public static final net.fabricmc.fabric.api.event.Event<AfterRespawn> AFTER_RESPAWN = null; }',
+    'org/worldspeaker/probe/PlayerLifecycleProbe.java': 'package org.worldspeaker.probe; public final class PlayerLifecycleProbe { public void register() { net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) -> close(player)); net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> close(newPlayer)); } private void close(net.minecraft.server.level.ServerPlayer player) {} }',
   }, 'org/worldspeaker/probe/PlayerLifecycleProbe.class');
   const accepted = validEntries();
   accepted.set('org/worldspeaker/probe/PlayerLifecycleProbe.class', lifecycle);
@@ -247,12 +287,12 @@ test('only the exact Fabric player dimension-change and respawn invalidation hoo
 
   const unreviewed = compileClass({
     'net/fabricmc/fabric/api/event/Event.java': 'package net.fabricmc.fabric.api.event; public interface Event<T> {}',
-    'net/fabricmc/fabric/api/entity/event/v1/ServerEntityWorldChangeEvents.java': 'package net.fabricmc.fabric.api.entity.event.v1; public final class ServerEntityWorldChangeEvents { public static final net.fabricmc.fabric.api.event.Event<Object> BEFORE_PLAYER_CHANGE_WORLD = null; }',
-    'org/worldspeaker/probe/UnreviewedPlayerEventProbe.java': 'package org.worldspeaker.probe; public final class UnreviewedPlayerEventProbe { public Object event() { return net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents.BEFORE_PLAYER_CHANGE_WORLD; } }',
+    'net/fabricmc/fabric/api/entity/event/v1/ServerEntityLevelChangeEvents.java': 'package net.fabricmc.fabric.api.entity.event.v1; public final class ServerEntityLevelChangeEvents { public static final net.fabricmc.fabric.api.event.Event<Object> BEFORE_PLAYER_CHANGE_LEVEL = null; }',
+    'org/worldspeaker/probe/UnreviewedPlayerEventProbe.java': 'package org.worldspeaker.probe; public final class UnreviewedPlayerEventProbe { public Object event() { return net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents.BEFORE_PLAYER_CHANGE_LEVEL; } }',
   }, 'org/worldspeaker/probe/UnreviewedPlayerEventProbe.class');
   const rejected = validEntries();
   rejected.set('org/worldspeaker/probe/UnreviewedPlayerEventProbe.class', unreviewed);
-  assertRejected(rejected, 'unknown-game-api-reference', 'BEFORE_PLAYER_CHANGE_WORLD');
+  assertRejected(rejected, 'unknown-game-api-reference', 'BEFORE_PLAYER_CHANGE_LEVEL');
 });
 
 test('only reviewed connection lifecycle and observational death callbacks are allowed', () => {
@@ -260,13 +300,13 @@ test('only reviewed connection lifecycle and observational death callbacks are a
     'net/fabricmc/fabric/api/event/Event.java': 'package net.fabricmc.fabric.api.event; public interface Event<T> { void register(T listener); }',
     'net/fabricmc/fabric/api/networking/v1/PacketSender.java': 'package net.fabricmc.fabric.api.networking.v1; public interface PacketSender {}',
     'net/minecraft/server/MinecraftServer.java': 'package net.minecraft.server; public class MinecraftServer {}',
-    'net/minecraft/server/network/ServerPlayNetworkHandler.java': 'package net.minecraft.server.network; public class ServerPlayNetworkHandler {}',
-    'net/fabricmc/fabric/api/networking/v1/ServerPlayConnectionEvents.java': 'package net.fabricmc.fabric.api.networking.v1; public final class ServerPlayConnectionEvents { public interface Join { void onPlayReady(net.minecraft.server.network.ServerPlayNetworkHandler handler, PacketSender sender, net.minecraft.server.MinecraftServer server); } public static final net.fabricmc.fabric.api.event.Event<Join> JOIN = null; }',
-    'net/minecraft/entity/LivingEntity.java': 'package net.minecraft.entity; public class LivingEntity {}',
-    'net/minecraft/entity/damage/DamageSource.java': 'package net.minecraft.entity.damage; public class DamageSource {}',
-    'net/minecraft/server/network/ServerPlayerEntity.java': 'package net.minecraft.server.network; public class ServerPlayerEntity extends net.minecraft.entity.LivingEntity {}',
-    'net/fabricmc/fabric/api/entity/event/v1/ServerLivingEntityEvents.java': 'package net.fabricmc.fabric.api.entity.event.v1; public final class ServerLivingEntityEvents { public interface AfterDeath { void afterDeath(net.minecraft.entity.LivingEntity entity, net.minecraft.entity.damage.DamageSource source); } public static final net.fabricmc.fabric.api.event.Event<AfterDeath> AFTER_DEATH = null; public static final net.fabricmc.fabric.api.event.Event<Object> ALLOW_DEATH = null; }',
-    'org/worldspeaker/probe/ReviewedAttentionLifecycleProbe.java': 'package org.worldspeaker.probe; public final class ReviewedAttentionLifecycleProbe { public void register() { net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> joined(handler)); net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> { if (entity instanceof net.minecraft.server.network.ServerPlayerEntity player) died(player); }); } private void joined(net.minecraft.server.network.ServerPlayNetworkHandler handler) {} private void died(net.minecraft.server.network.ServerPlayerEntity player) {} }',
+    'net/minecraft/server/network/ServerGamePacketListenerImpl.java': 'package net.minecraft.server.network; public class ServerGamePacketListenerImpl {}',
+    'net/fabricmc/fabric/api/networking/v1/ServerPlayConnectionEvents.java': 'package net.fabricmc.fabric.api.networking.v1; public final class ServerPlayConnectionEvents { public interface Join { void onPlayReady(net.minecraft.server.network.ServerGamePacketListenerImpl handler, PacketSender sender, net.minecraft.server.MinecraftServer server); } public static final net.fabricmc.fabric.api.event.Event<Join> JOIN = null; }',
+    'net/minecraft/world/entity/LivingEntity.java': 'package net.minecraft.world.entity; public class LivingEntity {}',
+    'net/minecraft/world/damagesource/DamageSource.java': 'package net.minecraft.world.damagesource; public class DamageSource {}',
+    'net/minecraft/server/level/ServerPlayer.java': 'package net.minecraft.server.level; public class ServerPlayer extends net.minecraft.world.entity.LivingEntity {}',
+    'net/fabricmc/fabric/api/entity/event/v1/ServerLivingEntityEvents.java': 'package net.fabricmc.fabric.api.entity.event.v1; public final class ServerLivingEntityEvents { public interface AfterDeath { void afterDeath(net.minecraft.world.entity.LivingEntity entity, net.minecraft.world.damagesource.DamageSource source); } public static final net.fabricmc.fabric.api.event.Event<AfterDeath> AFTER_DEATH = null; public static final net.fabricmc.fabric.api.event.Event<Object> ALLOW_DEATH = null; }',
+    'org/worldspeaker/probe/ReviewedAttentionLifecycleProbe.java': 'package org.worldspeaker.probe; public final class ReviewedAttentionLifecycleProbe { public void register() { net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> joined(handler)); net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> { if (entity instanceof net.minecraft.server.level.ServerPlayer player) died(player); }); } private void joined(net.minecraft.server.network.ServerGamePacketListenerImpl handler) {} private void died(net.minecraft.server.level.ServerPlayer player) {} }',
   }, 'org/worldspeaker/probe/ReviewedAttentionLifecycleProbe.class');
   const accepted = validEntries();
   accepted.set('org/worldspeaker/probe/ReviewedAttentionLifecycleProbe.class', lifecycle);
@@ -285,14 +325,14 @@ test('only reviewed connection lifecycle and observational death callbacks are a
 test('only the pinned Fabric CHAT_MESSAGE observer and exact read-only signed envelope APIs are allowed', () => {
   const observer = compileClass({
     'net/fabricmc/fabric/api/event/Event.java': 'package net.fabricmc.fabric.api.event; public interface Event<T> { void register(T listener); }',
-    'net/fabricmc/fabric/api/message/v1/ServerMessageEvents.java': 'package net.fabricmc.fabric.api.message.v1; public final class ServerMessageEvents { public static final net.fabricmc.fabric.api.event.Event<ChatMessage> CHAT_MESSAGE = null; public static final net.fabricmc.fabric.api.event.Event<ChatMessage> ALLOW_CHAT_MESSAGE = null; public interface ChatMessage { void onChatMessage(net.minecraft.class_7471 message, net.minecraft.class_3222 sender, net.minecraft.class_2556.class_7602 params); } }',
-    'net/minecraft/class_2556.java': 'package net.minecraft; public final class class_2556 { public static final class_5321 field_11737 = null; public static class class_7602 { public class_6880<?> comp_919() { return null; } } }',
-    'net/minecraft/class_5321.java': 'package net.minecraft; public final class class_5321 {}',
-    'net/minecraft/class_6880.java': 'package net.minecraft; public final class class_6880<T> { public boolean method_40225(class_5321 key) { return false; } public boolean matchesKey(class_5321 key) { return false; } }',
-    'net/minecraft/class_7649.java': 'package net.minecraft; public final class class_7649 { public boolean method_45087() { return true; } }',
-    'net/minecraft/class_7471.java': 'package net.minecraft; public final class class_7471 { public boolean method_46294() { return true; } public java.util.UUID method_46292() { return null; } public String method_44862() { return ""; } public class_7649 comp_981() { return null; } }',
-    'net/minecraft/class_3222.java': 'package net.minecraft; public final class class_3222 {}',
-    'org/worldspeaker/probe/ReviewedChatObserverProbe.java': 'package org.worldspeaker.probe; public final class ReviewedChatObserverProbe { public void register() { net.fabricmc.fabric.api.message.v1.ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) -> { if (params.comp_919().method_40225(net.minecraft.class_2556.field_11737) && message.method_46294() && message.method_46292() != null && message.comp_981().method_45087()) consume(message.method_44862()); }); } private void consume(String content) {} }',
+    'net/fabricmc/fabric/api/message/v1/ServerMessageEvents.java': 'package net.fabricmc.fabric.api.message.v1; public final class ServerMessageEvents { public static final net.fabricmc.fabric.api.event.Event<ChatMessage> CHAT_MESSAGE = null; public static final net.fabricmc.fabric.api.event.Event<ChatMessage> ALLOW_CHAT_MESSAGE = null; public interface ChatMessage { void onChatMessage(net.minecraft.network.chat.PlayerChatMessage message, net.minecraft.server.level.ServerPlayer sender, net.minecraft.network.chat.ChatType.Bound params); } }',
+    'net/minecraft/network/chat/ChatType.java': 'package net.minecraft.network.chat; public final class ChatType { public static final net.minecraft.resources.ResourceKey CHAT = null; public static class Bound { public net.minecraft.core.Holder<?> chatType() { return null; } } }',
+    'net/minecraft/resources/ResourceKey.java': 'package net.minecraft.resources; public final class ResourceKey {}',
+    'net/minecraft/core/Holder.java': 'package net.minecraft.core; public interface Holder<T> { boolean is(net.minecraft.resources.ResourceKey key); }',
+    'net/minecraft/network/chat/FilterMask.java': 'package net.minecraft.network.chat; public final class FilterMask { public boolean isEmpty() { return true; } }',
+    'net/minecraft/network/chat/PlayerChatMessage.java': 'package net.minecraft.network.chat; public final class PlayerChatMessage { public boolean hasSignature() { return true; } public java.util.UUID sender() { return null; } public String signedContent() { return ""; } public FilterMask filterMask() { return null; } }',
+    'net/minecraft/server/level/ServerPlayer.java': 'package net.minecraft.server.level; public final class ServerPlayer {}',
+    'org/worldspeaker/probe/ReviewedChatObserverProbe.java': 'package org.worldspeaker.probe; public final class ReviewedChatObserverProbe { public void register() { net.fabricmc.fabric.api.message.v1.ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) -> { if (params.chatType().is(net.minecraft.network.chat.ChatType.CHAT) && message.hasSignature() && message.sender() != null && message.filterMask().isEmpty()) consume(message.signedContent()); }); } private void consume(String content) {} }',
   }, 'org/worldspeaker/probe/ReviewedChatObserverProbe.class');
   const accepted = validEntries();
   accepted.set('org/worldspeaker/probe/ReviewedChatObserverProbe.class', observer);
@@ -308,28 +348,26 @@ test('only the pinned Fabric CHAT_MESSAGE observer and exact read-only signed en
   assertRejected(rejectedEvent, 'unknown-game-api-reference', 'ALLOW_CHAT_MESSAGE');
 
   const decorated = compileClass({
-    'net/minecraft/network/message/SignedMessage.java': 'package net.minecraft.network.message; public final class SignedMessage { public String getContent() { return ""; } }',
-    'org/worldspeaker/probe/DecoratedContentProbe.java': 'package org.worldspeaker.probe; public final class DecoratedContentProbe { public String read(net.minecraft.network.message.SignedMessage message) { return message.getContent(); } }',
+    'net/minecraft/network/chat/PlayerChatMessage.java': 'package net.minecraft.network.chat; public final class PlayerChatMessage { public String decoratedContent() { return ""; } }',
+    'org/worldspeaker/probe/DecoratedContentProbe.java': 'package org.worldspeaker.probe; public final class DecoratedContentProbe { public String read(net.minecraft.network.chat.PlayerChatMessage message) { return message.decoratedContent(); } }',
   }, 'org/worldspeaker/probe/DecoratedContentProbe.class');
   const rejectedContent = validEntries();
   rejectedContent.set('org/worldspeaker/probe/DecoratedContentProbe.class', decorated);
-  assertRejected(rejectedContent, 'signed-player-chat-api-reference', 'SignedMessage#getContent');
+  assertRejected(rejectedContent, 'signed-player-chat-api-reference', 'PlayerChatMessage#decoratedContent');
 });
 
 test('only the pinned authenticated-source and generic Brigadier registration APIs are accepted', () => {
   const sourceProbe = compileClass({
-    'net/minecraft/entity/Entity.java': 'package net.minecraft.entity; public class Entity {}',
-    'net/minecraft/world/World.java': 'package net.minecraft.world; public class World {}',
-    'net/minecraft/class_1297.java': 'package net.minecraft; public class class_1297 extends net.minecraft.entity.Entity { public net.minecraft.server.MinecraftServer method_5682() { return null; } }',
-    'net/minecraft/class_3218.java': 'package net.minecraft; public class class_3218 extends net.minecraft.world.World {}',
-    'net/minecraft/server/MinecraftServer.java': 'package net.minecraft.server; public class MinecraftServer { public boolean method_3828() { return true; } public net.minecraft.class_3324 method_3760() { return null; } }',
-    'net/minecraft/class_3324.java': 'package net.minecraft; public class class_3324 { public class_3222 method_14602(java.util.UUID id) { return null; } }',
-    'net/minecraft/class_3244.java': 'package net.minecraft; public class class_3244 { public class_3222 field_14140; public boolean method_48106() { return true; } }',
-    'net/minecraft/class_3222.java': 'package net.minecraft; public class class_3222 extends class_1297 { public class_3244 field_13987; public net.minecraft.server.MinecraftServer method_5682() { return null; } public java.util.UUID getUuid() { return null; } public net.minecraft.world.World getWorld() { return null; } public com.mojang.authlib.GameProfile getGameProfile() { return null; } }',
-    'net/minecraft/class_2168.java': 'package net.minecraft; public class class_2168 { public class_3222 method_44023() { return null; } public net.minecraft.server.MinecraftServer method_9211() { return null; } public class_1297 method_9228() { return null; } public class_3218 method_9225() { return null; } public void method_9213(class_2561 text) {} }',
-    'net/minecraft/class_2561.java': 'package net.minecraft; public interface class_2561 {}',
-    'com/mojang/authlib/GameProfile.java': 'package com.mojang.authlib; public class GameProfile { public String getName() { return ""; } }',
-    'org/worldspeaker/probe/ReviewedSourceProbe.java': 'package org.worldspeaker.probe; public final class ReviewedSourceProbe { public boolean check(net.minecraft.class_2168 source) { net.minecraft.class_3222 player = source.method_44023(); net.minecraft.server.MinecraftServer server = source.method_9211(); return server.method_3828() && server.method_3760().method_14602(player.getUuid()) == player && player.method_5682() == server && source.method_9228() == player && source.method_9225() == player.getWorld() && player.field_13987.field_14140 == player && player.field_13987.method_48106() && player.getGameProfile().getName().length() >= 0; } public void refuse(net.minecraft.class_2168 source, net.minecraft.class_2561 error) { source.method_9213(error); } }',
+    'net/minecraft/world/entity/Entity.java': 'package net.minecraft.world.entity; public class Entity {}',
+    'net/minecraft/server/level/ServerLevel.java': 'package net.minecraft.server.level; public class ServerLevel { public net.minecraft.server.MinecraftServer getServer() { return null; } }',
+    'net/minecraft/server/MinecraftServer.java': 'package net.minecraft.server; public class MinecraftServer { public boolean usesAuthentication() { return true; } public net.minecraft.server.players.PlayerList getPlayerList() { return null; } }',
+    'net/minecraft/server/players/PlayerList.java': 'package net.minecraft.server.players; public class PlayerList { public net.minecraft.server.level.ServerPlayer getPlayer(java.util.UUID id) { return null; } }',
+    'net/minecraft/server/network/ServerGamePacketListenerImpl.java': 'package net.minecraft.server.network; public class ServerGamePacketListenerImpl { public net.minecraft.server.level.ServerPlayer player; public boolean isAcceptingMessages() { return true; } }',
+    'net/minecraft/server/level/ServerPlayer.java': 'package net.minecraft.server.level; public class ServerPlayer extends net.minecraft.world.entity.Entity { public net.minecraft.server.network.ServerGamePacketListenerImpl connection; public java.util.UUID getUUID() { return null; } public ServerLevel level() { return null; } public com.mojang.authlib.GameProfile getGameProfile() { return null; } }',
+    'net/minecraft/commands/CommandSourceStack.java': 'package net.minecraft.commands; public class CommandSourceStack { public net.minecraft.server.level.ServerPlayer getPlayer() { return null; } public net.minecraft.server.MinecraftServer getServer() { return null; } public net.minecraft.world.entity.Entity getEntity() { return null; } public net.minecraft.server.level.ServerLevel getLevel() { return null; } public void sendFailure(net.minecraft.network.chat.Component text) {} }',
+    'net/minecraft/network/chat/Component.java': 'package net.minecraft.network.chat; public interface Component {}',
+    'com/mojang/authlib/GameProfile.java': 'package com.mojang.authlib; public class GameProfile { public String name() { return ""; } }',
+    'org/worldspeaker/probe/ReviewedSourceProbe.java': 'package org.worldspeaker.probe; public final class ReviewedSourceProbe { public boolean check(net.minecraft.commands.CommandSourceStack source) { net.minecraft.server.level.ServerPlayer player = source.getPlayer(); net.minecraft.server.MinecraftServer server = source.getServer(); return server.usesAuthentication() && server.getPlayerList().getPlayer(player.getUUID()) == player && player.level().getServer() == server && source.getEntity() == player && source.getLevel() == player.level() && player.connection.player == player && player.connection.isAcceptingMessages() && player.getGameProfile().name().length() >= 0; } public void refuse(net.minecraft.commands.CommandSourceStack source, net.minecraft.network.chat.Component error) { source.sendFailure(error); } }',
   }, 'org/worldspeaker/probe/ReviewedSourceProbe.class');
   const brigadierProbe = compileClass({
     'com/mojang/brigadier/Command.java': 'package com.mojang.brigadier; public interface Command<S> { int run(com.mojang.brigadier.context.CommandContext<S> context); }',
@@ -349,12 +387,12 @@ test('only the pinned authenticated-source and generic Brigadier registration AP
   assert.doesNotThrow(() => verifyFixtureEntries(accepted));
 
   const unreviewed = compileClass({
-    'net/minecraft/class_2168.java': 'package net.minecraft; public class class_2168 { public int method_99999() { return 4; } }',
-    'org/worldspeaker/probe/UnreviewedSourceProbe.java': 'package org.worldspeaker.probe; public final class UnreviewedSourceProbe { public int privilege(net.minecraft.class_2168 source) { return source.method_99999(); } }',
+    'net/minecraft/commands/CommandSourceStack.java': 'package net.minecraft.commands; public class CommandSourceStack { public int unreviewedPrivilege() { return 4; } }',
+    'org/worldspeaker/probe/UnreviewedSourceProbe.java': 'package org.worldspeaker.probe; public final class UnreviewedSourceProbe { public int privilege(net.minecraft.commands.CommandSourceStack source) { return source.unreviewedPrivilege(); } }',
   }, 'org/worldspeaker/probe/UnreviewedSourceProbe.class');
   const rejected = validEntries();
   rejected.set('org/worldspeaker/probe/UnreviewedSourceProbe.class', unreviewed);
-  assertRejected(rejected, 'unknown-game-api-reference', 'method_99999');
+  assertRejected(rejected, 'unknown-game-api-reference', 'unreviewedPrivilege');
 });
 
 test('client entrypoint and client package bytecode are rejected', () => {
@@ -372,36 +410,44 @@ test('client entrypoint and client package bytecode are rejected', () => {
   assertRejected(withClientBytecode, 'client-class');
 });
 
-test('mapped custom-payload registration/send bytecode is rejected', () => {
+test('official custom-payload registration/send bytecode is rejected', () => {
   const payload = compileClass({
-    'net/minecraft/server/network/ServerPlayerEntity.java': 'package net.minecraft.server.network; public class ServerPlayerEntity {}',
-    'net/minecraft/network/packet/CustomPayload.java': 'package net.minecraft.network.packet; public interface CustomPayload {}',
-    'net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking.java': 'package net.fabricmc.fabric.api.networking.v1; public final class ServerPlayNetworking { public static void send(net.minecraft.server.network.ServerPlayerEntity p, net.minecraft.network.packet.CustomPayload c) {} }',
-    'org/worldspeaker/probe/PayloadProbe.java': 'package org.worldspeaker.probe; public final class PayloadProbe { public void send(net.minecraft.server.network.ServerPlayerEntity p, net.minecraft.network.packet.CustomPayload c) { net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, c); } }',
+    'net/minecraft/server/level/ServerPlayer.java': 'package net.minecraft.server.level; public class ServerPlayer {}',
+    'net/minecraft/network/protocol/common/custom/CustomPacketPayload.java': 'package net.minecraft.network.protocol.common.custom; public interface CustomPacketPayload {}',
+    'net/fabricmc/fabric/api/networking/v1/ServerPlayNetworking.java': 'package net.fabricmc.fabric.api.networking.v1; public final class ServerPlayNetworking { public static void send(net.minecraft.server.level.ServerPlayer p, net.minecraft.network.protocol.common.custom.CustomPacketPayload c) {} }',
+    'org/worldspeaker/probe/PayloadProbe.java': 'package org.worldspeaker.probe; public final class PayloadProbe { public void send(net.minecraft.server.level.ServerPlayer p, net.minecraft.network.protocol.common.custom.CustomPacketPayload c) { net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(p, c); } }',
   }, 'org/worldspeaker/probe/PayloadProbe.class');
   const entries = validEntries();
   entries.set('org/worldspeaker/probe/PayloadProbe.class', payload);
   assertRejected(entries, 'custom-payload-api-reference', 'ServerPlayNetworking#send');
+
+  const payloadType = compileClass({
+    'net/minecraft/network/protocol/common/custom/CustomPacketPayload.java': 'package net.minecraft.network.protocol.common.custom; public interface CustomPacketPayload {}',
+    'org/worldspeaker/probe/PayloadTypeProbe.java': 'package org.worldspeaker.probe; public interface PayloadTypeProbe { void accept(net.minecraft.network.protocol.common.custom.CustomPacketPayload payload); }',
+  }, 'org/worldspeaker/probe/PayloadTypeProbe.class');
+  const typeEntries = validEntries();
+  typeEntries.set('org/worldspeaker/probe/PayloadTypeProbe.class', payloadType);
+  assertRejected(typeEntries, 'custom-payload-api-reference', 'CustomPacketPayload');
 });
 
-test('mapped resource-pack request bytecode is rejected', () => {
+test('official resource-pack request bytecode is rejected', () => {
   const pack = compileClass({
-    'net/minecraft/server/network/ServerConfigurationNetworkHandler.java': 'package net.minecraft.server.network; public class ServerConfigurationNetworkHandler { public void queueSendResourcePackTask() {} }',
-    'org/worldspeaker/probe/PackProbe.java': 'package org.worldspeaker.probe; public final class PackProbe { public void ask(net.minecraft.server.network.ServerConfigurationNetworkHandler handler) { handler.queueSendResourcePackTask(); } }',
+    'net/minecraft/server/network/config/ServerResourcePackConfigurationTask.java': 'package net.minecraft.server.network.config; public class ServerResourcePackConfigurationTask {}',
+    'org/worldspeaker/probe/PackProbe.java': 'package org.worldspeaker.probe; public final class PackProbe { public Object ask() { return new net.minecraft.server.network.config.ServerResourcePackConfigurationTask(); } }',
   }, 'org/worldspeaker/probe/PackProbe.class');
   const entries = validEntries();
   entries.set('org/worldspeaker/probe/PackProbe.class', pack);
-  assertRejected(entries, 'resource-pack-api-reference', 'queueSendResourcePackTask');
+  assertRejected(entries, 'resource-pack-api-reference', 'ServerResourcePackConfigurationTask');
 });
 
 test('signed-player-chat construction bytecode is rejected', () => {
   const signed = compileClass({
-    'net/minecraft/network/message/SignedMessage.java': 'package net.minecraft.network.message; public class SignedMessage { public SignedMessage() {} }',
-    'org/worldspeaker/probe/SignedProbe.java': 'package org.worldspeaker.probe; public final class SignedProbe { public Object forge() { return new net.minecraft.network.message.SignedMessage(); } }',
+    'net/minecraft/network/chat/PlayerChatMessage.java': 'package net.minecraft.network.chat; public class PlayerChatMessage { public PlayerChatMessage() {} }',
+    'org/worldspeaker/probe/SignedProbe.java': 'package org.worldspeaker.probe; public final class SignedProbe { public Object forge() { return new net.minecraft.network.chat.PlayerChatMessage(); } }',
   }, 'org/worldspeaker/probe/SignedProbe.class');
   const entries = validEntries();
   entries.set('org/worldspeaker/probe/SignedProbe.class', signed);
-  assertRejected(entries, 'signed-player-chat-api-reference', 'SignedMessage#<init>');
+  assertRejected(entries, 'signed-player-chat-api-reference', 'PlayerChatMessage#<init>');
 });
 
 test('project-local class names cannot be mistaken for signed player-chat API references', () => {
@@ -416,33 +462,35 @@ test('project-local class names cannot be mistaken for signed player-chat API re
 
 test('signed-message factories and signature mutation stay denied beside the read-only allowlist', () => {
   const operations = [
-    { name: 'ofUnsigned', declaration: 'public static SignedMessage ofUnsigned(String content) { return null; }', call: 'net.minecraft.network.message.SignedMessage.ofUnsigned("text")' },
-    { name: 'stripSignature', declaration: 'public SignedMessage stripSignature() { return this; }', call: 'message.stripSignature()' },
-    { name: 'withUnsignedContent', declaration: 'public SignedMessage withUnsignedContent(String content) { return this; }', call: 'message.withUnsignedContent("text")' },
-    { name: 'withFilterMask', declaration: 'public SignedMessage withFilterMask(Object mask) { return this; }', call: 'message.withFilterMask(null)' },
+    { name: 'unsigned', declaration: 'public static PlayerChatMessage unsigned(java.util.UUID sender, String content) { return null; }', call: 'net.minecraft.network.chat.PlayerChatMessage.unsigned(null, "text")' },
+    { name: 'removeSignature', declaration: 'public PlayerChatMessage removeSignature() { return this; }', call: 'message.removeSignature()' },
+    { name: 'withUnsignedContent', declaration: 'public PlayerChatMessage withUnsignedContent(Component content) { return this; }', call: 'message.withUnsignedContent(null)' },
+    { name: 'filter', declaration: 'public PlayerChatMessage filter(FilterMask mask) { return this; }', call: 'message.filter(null)' },
   ];
   for (const operation of operations) {
     const probe = compileClass({
-      'net/minecraft/network/message/SignedMessage.java': `package net.minecraft.network.message; public final class SignedMessage { ${operation.declaration} }`,
-      'org/worldspeaker/probe/SignedMutationProbe.java': `package org.worldspeaker.probe; public final class SignedMutationProbe { public Object mutate(net.minecraft.network.message.SignedMessage message) { return ${operation.call}; } }`,
+      'net/minecraft/network/chat/Component.java': 'package net.minecraft.network.chat; public interface Component {}',
+      'net/minecraft/network/chat/FilterMask.java': 'package net.minecraft.network.chat; public class FilterMask {}',
+      'net/minecraft/network/chat/PlayerChatMessage.java': `package net.minecraft.network.chat; public final class PlayerChatMessage { ${operation.declaration} }`,
+      'org/worldspeaker/probe/SignedMutationProbe.java': `package org.worldspeaker.probe; public final class SignedMutationProbe { public Object mutate(net.minecraft.network.chat.PlayerChatMessage message) { return ${operation.call}; } }`,
     }, 'org/worldspeaker/probe/SignedMutationProbe.class');
     const entries = validEntries();
     entries.set('org/worldspeaker/probe/SignedMutationProbe.class', probe);
-    assertRejected(entries, 'signed-player-chat-api-reference', `SignedMessage#${operation.name}`);
+    assertRejected(entries, 'signed-player-chat-api-reference', `PlayerChatMessage#${operation.name}`);
   }
 });
 
 test('custom registry registration bytecode is rejected', () => {
   const registry = compileClass({
-    'net/minecraft/registry/Registry.java': 'package net.minecraft.registry; public class Registry<T> { public static Object register(Registry<?> r, Object id, Object value) { return value; } }',
-    'org/worldspeaker/probe/RegistryProbe.java': 'package org.worldspeaker.probe; public final class RegistryProbe { public Object register(net.minecraft.registry.Registry<?> registry) { return net.minecraft.registry.Registry.register(registry, "id", new Object()); } }',
+    'net/minecraft/core/Registry.java': 'package net.minecraft.core; public class Registry<T> { public static Object register(Registry<?> r, Object id, Object value) { return value; } }',
+    'org/worldspeaker/probe/RegistryProbe.java': 'package org.worldspeaker.probe; public final class RegistryProbe { public Object register(net.minecraft.core.Registry<?> registry) { return net.minecraft.core.Registry.register(registry, "id", new Object()); } }',
   }, 'org/worldspeaker/probe/RegistryProbe.class');
   const entries = validEntries();
   entries.set('org/worldspeaker/probe/RegistryProbe.class', registry);
   assertRejected(entries, 'custom-registry-api-reference', 'Registry#register');
 });
 
-test('intermediary registry symbols are resolved to their pinned Yarn names before policy checks', () => {
+test('legacy intermediary registry symbols fail closed without alias resolution', () => {
   const registry = compileClass({
     'net/minecraft/class_2960.java': 'package net.minecraft; public final class class_2960 {}',
     'net/minecraft/class_2378.java': 'package net.minecraft; public final class class_2378 { public static Object method_10230(class_2378 registry, class_2960 id, Object value) { return value; } }',
@@ -450,11 +498,35 @@ test('intermediary registry symbols are resolved to their pinned Yarn names befo
   }, 'org/worldspeaker/probe/IntermediaryRegistryProbe.class');
   const entries = validEntries();
   entries.set('org/worldspeaker/probe/IntermediaryRegistryProbe.class', registry);
-  assertRejected(entries, 'custom-registry-api-reference', 'net/minecraft/class_2378#method_10230');
-  assertRejectedMappedSymbolForIntermediaryReference(entries);
+  assertRejected(entries, 'unknown-game-api-reference', 'net/minecraft/class_2378#method_10230');
 });
 
-test('unknown mapped server API references fail closed', () => {
+test('formerly accepted intermediary and Yarn observation APIs are no longer accepted', () => {
+  for (const [path, source, expression, type] of [
+    ['net/minecraft/class_3222', 'package net.minecraft; public class class_3222 { public boolean method_5805() { return true; } }', 'player.method_5805()', 'net.minecraft.class_3222'],
+    ['net/minecraft/server/network/ServerPlayerEntity', 'package net.minecraft.server.network; public class ServerPlayerEntity { public boolean isAlive() { return true; } }', 'player.isAlive()', 'net.minecraft.server.network.ServerPlayerEntity'],
+  ]) {
+    const probe = compileClass({
+      [`${path}.java`]: source,
+      'org/worldspeaker/probe/LegacyProbe.java': `package org.worldspeaker.probe; public final class LegacyProbe { public boolean observe(${type} player) { return ${expression}; } }`,
+    }, 'org/worldspeaker/probe/LegacyProbe.class');
+    const entries = validEntries();
+    entries.set('org/worldspeaker/probe/LegacyProbe.class', probe);
+    assertRejected(entries, 'unknown-game-api-reference', path);
+  }
+});
+
+test('read-only method names do not authorize unreviewed overloads', () => {
+  const probe = compileClass({
+    'net/minecraft/network/chat/PlayerChatMessage.java': 'package net.minecraft.network.chat; public class PlayerChatMessage { public String signedContent(String replacement) { return replacement; } }',
+    'org/worldspeaker/probe/OverloadProbe.java': 'package org.worldspeaker.probe; public final class OverloadProbe { public String change(net.minecraft.network.chat.PlayerChatMessage message) { return message.signedContent("replacement"); } }',
+  }, 'org/worldspeaker/probe/OverloadProbe.class');
+  const entries = validEntries();
+  entries.set('org/worldspeaker/probe/OverloadProbe.class', probe);
+  assertRejected(entries, 'unknown-game-api-reference', 'signedContent(Ljava/lang/String;)');
+});
+
+test('unknown official server API references fail closed', () => {
   const unknown = compileClass({
     'net/minecraft/server/MinecraftServer.java': 'package net.minecraft.server; public class MinecraftServer { public void undocumentedGameOperation() {} }',
     'org/worldspeaker/probe/UnknownApiProbe.java': 'package org.worldspeaker.probe; public final class UnknownApiProbe { public void call(net.minecraft.server.MinecraftServer server) { server.undocumentedGameOperation(); } }',
@@ -483,6 +555,12 @@ test('assets, nested JARs, malformed ZIP/class bytes, and metadata drift are ref
   drift.set('fabric.mod.json', jsonBytes(fabric));
   assertRejected(drift, 'metadata-dependency-drift', 'fabric.mod.json');
 
+  const oldJava = validEntries();
+  const oldJavaMetadata = JSON.parse(oldJava.get('fabric.mod.json').toString('utf8'));
+  oldJavaMetadata.depends.java = '>=21';
+  oldJava.set('fabric.mod.json', jsonBytes(oldJavaMetadata));
+  assertRejected(oldJava, 'metadata-dependency-drift', 'fabric.mod.json');
+
   const fixture = mkdtempSync(join(tmpdir(), 'worldspeaker-server-only-zip-'));
   try {
     const malformed = join(fixture, 'malformed.jar');
@@ -493,7 +571,7 @@ test('assets, nested JARs, malformed ZIP/class bytes, and metadata drift are ref
   }
 });
 
-test('assembleCandidate rechecks a bad remapped JAR when verifyServerOnly is excluded and preserves output', async () => {
+test('assembleCandidate rechecks a bad native JAR when verifyServerOnly is excluded and preserves output', async () => {
   const fixture = mkdtempSync(join(tmpdir(), 'worldspeaker-server-only-candidate-boundary-'));
   try {
     copyGradleFixture(fixture);
@@ -626,20 +704,6 @@ function verifyFixtureEntries(entries) {
   }
 }
 
-function assertRejectedMappedSymbolForIntermediaryReference(entries) {
-  const fixture = mkdtempSync(join(tmpdir(), 'worldspeaker-server-only-mapped-'));
-  try {
-    const jar = join(fixture, 'mutated.jar');
-    writeFileSync(jar, writeStoredZip(entries));
-    assert.throws(() => verifyJar(jar), (error) => {
-      assert.ok(error.message.includes('mapped=net/minecraft/registry/Registry#register('), error.message);
-      return true;
-    });
-  } finally {
-    rmSync(fixture, { recursive: true, force: true });
-  }
-}
-
 function compileClass(sources, classFile) {
   const fixture = mkdtempSync(join(tmpdir(), 'worldspeaker-server-only-compile-'));
   try {
@@ -652,7 +716,7 @@ function compileClass(sources, classFile) {
     }
     const classes = join(fixture, 'classes');
     mkdirSync(classes, { recursive: true });
-    const compiled = spawnSync('javac', ['--release', '21', '-d', classes, ...sourcePaths], {
+    const compiled = spawnSync('javac', ['--release', '25', '-d', classes, ...sourcePaths], {
       encoding: 'utf8', timeout: 15_000, maxBuffer: 2 * 1024 * 1024,
     });
     assert.ifError(compiled.error);
@@ -715,6 +779,18 @@ function classUtf8Constants(bytes) {
     }
   }
   return constants;
+}
+
+function replaceClassUtf8(bytes, before, after) {
+  const constant = classUtf8Constants(bytes).find(({ bytes: value }) => value.toString('utf8') === before);
+  assert.ok(constant, `missing compiled constant ${before}`);
+  const replacement = Buffer.from(after, 'utf8');
+  const length = Buffer.alloc(2);
+  length.writeUInt16BE(replacement.length);
+  return Buffer.concat([
+    bytes.subarray(0, constant.offset - 2), length, replacement,
+    bytes.subarray(constant.offset + constant.bytes.length),
+  ]);
 }
 
 function writeStoredZip(entries) {

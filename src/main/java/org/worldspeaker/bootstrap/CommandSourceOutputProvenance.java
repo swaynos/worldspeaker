@@ -1,12 +1,12 @@
 package org.worldspeaker.bootstrap;
 
-/** Identity check for the original {@code CommandOutput} retained by derived command sources. */
+/** Identity check between the authenticated command issuer and a derived source's effective entity. */
 public final class CommandSourceOutputProvenance {
     private CommandSourceOutputProvenance() {}
 
     /**
-     * A player command source uses the issuing player as its output. Vanilla derived sources retain that
-     * output when substituting their effective entity, so a different entity is not the original issuer.
+     * The caller first verifies the retained CommandSource belongs to the packet-authenticated issuer.
+     * A derived source's substituted effective entity must still be that exact issuer.
      */
     public static boolean outputIsCurrentEntity(Object commandOutput, Object currentEntity) {
         return commandOutput != null && commandOutput == currentEntity;

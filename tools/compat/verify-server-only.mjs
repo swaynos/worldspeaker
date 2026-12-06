@@ -48,32 +48,11 @@ const REVIEWED_MIXIN_NAMES = Object.freeze([
   'SignedMessageCaptureMixin',
   'ServerPlayNetworkHandlerInvocationMixin',
 ]);
-const EXPECTED_MIXIN_REFMAP = {
-  mappings: {
-    [SERVER_OUTPUT_MIXIN_CLASS]: { output: 'field_9819{,1}:Lnet/minecraft/class_2165;' },
-    'org/worldspeaker/mixin/ServerPlayNetworkHandlerInvocationMixin': {
-      'Lnet/minecraft/server/network/ServerPlayNetworkHandler;validateMessage(Ljava/lang/String;Ljava/lang/Runnable;)V': 'Lnet/minecraft/class_3244;method_44337(Ljava/lang/String;Ljava/lang/Runnable;)V',
-      getSignedMessage: 'Lnet/minecraft/class_3244;method_45011(Lnet/minecraft/class_2797;Lnet/minecraft/class_7635;)Lnet/minecraft/class_7471;',
-      onChatCommandSigned: 'Lnet/minecraft/class_3244;method_58580(Lnet/minecraft/class_9449;)V',
-      onChatMessage: 'Lnet/minecraft/class_3244;method_12048(Lnet/minecraft/class_2797;)V',
-      onCommandExecution: 'Lnet/minecraft/class_3244;method_43667(Lnet/minecraft/class_7472;)V',
-      onDisconnected: 'Lnet/minecraft/class_3244;method_10839(Lnet/minecraft/class_9812;)V',
-    },
-    'org/worldspeaker/mixin/SignedMessageCaptureMixin': {
-      stripSignature: 'Lnet/minecraft/class_7471;method_55625()Lnet/minecraft/class_7471;',
-      withFilterMask: 'Lnet/minecraft/class_7471;method_45097(Lnet/minecraft/class_7649;)Lnet/minecraft/class_7471;',
-      withFilterMaskEnabled: 'Lnet/minecraft/class_7471;method_45099(Z)Lnet/minecraft/class_7471;',
-      withUnsignedContent: 'Lnet/minecraft/class_7471;method_44863(Lnet/minecraft/class_2561;)Lnet/minecraft/class_7471;',
-      withoutUnsigned: 'Lnet/minecraft/class_7471;method_44607()Lnet/minecraft/class_7471;',
-    },
-  },
-};
-EXPECTED_MIXIN_REFMAP.data = { 'named:intermediary': EXPECTED_MIXIN_REFMAP.mappings };
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
-// Reviewed server API surface for this exact slice. Class/member aliases were
-// resolved from Yarn 1.21.1+build.3 (intermediary -> named). The small Mojang
-// mapped class names and Fabric/Brigadier APIs are identity mappings.
+// Reviewed server API surface for Minecraft 26.3's native official namespace.
+// Every member includes its exact owner and descriptor. There is deliberately
+// no intermediary/Yarn fallback and no package-wide Minecraft permission.
 const ALLOWED_API_CLASSES = new Set([
   'com/mojang/brigadier/Command',
   'com/mojang/brigadier/CommandDispatcher',
@@ -92,8 +71,8 @@ const ALLOWED_API_CLASSES = new Set([
   'net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents',
   'net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents$ServerStarted',
   'net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents$ServerStopping',
-  'net/fabricmc/fabric/api/entity/event/v1/ServerEntityWorldChangeEvents',
-  'net/fabricmc/fabric/api/entity/event/v1/ServerEntityWorldChangeEvents$AfterPlayerChange',
+  'net/fabricmc/fabric/api/entity/event/v1/ServerEntityLevelChangeEvents',
+  'net/fabricmc/fabric/api/entity/event/v1/ServerEntityLevelChangeEvents$AfterPlayerChange',
   'net/fabricmc/fabric/api/entity/event/v1/ServerLivingEntityEvents',
   'net/fabricmc/fabric/api/entity/event/v1/ServerLivingEntityEvents$AfterDeath',
   'net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents',
@@ -110,43 +89,43 @@ const ALLOWED_API_CLASSES = new Set([
   'net/fabricmc/loader/api/ModContainer',
   'net/fabricmc/loader/api/Version',
   'net/fabricmc/loader/api/metadata/ModMetadata',
-  'net/minecraft/command/CommandRegistryAccess',
-  'net/minecraft/network/message/FilterMask',
-  'net/minecraft/network/message/LastSeenMessageList',
-  'net/minecraft/network/message/MessageType',
-  'net/minecraft/network/message/MessageType$Parameters',
-  'net/minecraft/network/DisconnectionInfo',
-  'net/minecraft/network/message/SignedMessage',
-  'net/minecraft/network/packet/c2s/play/ChatMessageC2SPacket',
-  'net/minecraft/network/packet/c2s/play/CommandExecutionC2SPacket',
-  'net/minecraft/network/packet/c2s/play/ChatCommandSignedC2SPacket',
-  'net/minecraft/registry/RegistryKey',
-  'net/minecraft/registry/entry/RegistryEntry',
+  'net/minecraft/commands/CommandBuildContext',
+  'net/minecraft/network/chat/FilterMask',
+  'net/minecraft/network/chat/LastSeenMessages',
+  'net/minecraft/network/chat/ChatType',
+  'net/minecraft/network/chat/ChatType$Bound',
+  'net/minecraft/network/DisconnectionDetails',
+  'net/minecraft/network/chat/PlayerChatMessage',
+  'net/minecraft/network/protocol/game/ServerboundChatPacket',
+  'net/minecraft/network/protocol/game/ServerboundChatCommandPacket',
+  'net/minecraft/network/protocol/game/ServerboundChatCommandSignedPacket',
+  'net/minecraft/resources/ResourceKey',
+  'net/minecraft/core/Holder',
   'net/minecraft/server/MinecraftServer',
-  'net/minecraft/server/PlayerManager',
-  'net/minecraft/entity/Entity',
-  'net/minecraft/entity/LivingEntity',
-  'net/minecraft/entity/damage/DamageSource',
-  'net/minecraft/server/command/CommandManager',
-  'net/minecraft/server/command/CommandManager$RegistrationEnvironment',
-  'net/minecraft/server/command/CommandOutput',
-  'net/minecraft/server/command/ServerCommandSource',
-  'net/minecraft/server/world/ServerWorld',
-  'net/minecraft/server/world/ServerChunkManager',
-  'net/minecraft/world/chunk/ChunkManager',
-  'net/minecraft/util/math/Position',
-  'net/minecraft/util/thread/ThreadExecutor',
-  'net/minecraft/server/network/ServerPlayNetworkHandler',
-  'net/minecraft/server/network/ServerPlayerEntity',
-  'net/minecraft/text/MutableText',
-  'net/minecraft/text/Text',
-  'net/minecraft/util/Identifier',
-  'net/minecraft/util/math/BlockPos',
-  'net/minecraft/util/math/ChunkPos',
-  'net/minecraft/util/math/Vec3d',
-  'net/minecraft/util/math/Vec3i',
-  'net/minecraft/world/World',
-  'net/minecraft/world/border/WorldBorder',
+  'net/minecraft/server/players/PlayerList',
+  'net/minecraft/world/entity/Entity',
+  'net/minecraft/world/entity/LivingEntity',
+  'net/minecraft/world/damagesource/DamageSource',
+  'net/minecraft/commands/Commands',
+  'net/minecraft/commands/Commands$CommandSelection',
+  'net/minecraft/commands/CommandSource',
+  'net/minecraft/commands/CommandSourceStack',
+  'net/minecraft/server/level/ServerLevel',
+  'net/minecraft/server/level/ServerChunkCache',
+  'net/minecraft/world/level/chunk/ChunkSource',
+  'net/minecraft/core/Position',
+  'net/minecraft/util/thread/BlockableEventLoop',
+  'net/minecraft/server/network/ServerGamePacketListenerImpl',
+  'net/minecraft/server/level/ServerPlayer',
+  'net/minecraft/network/chat/MutableComponent',
+  'net/minecraft/network/chat/Component',
+  'net/minecraft/resources/Identifier',
+  'net/minecraft/core/BlockPos',
+  'net/minecraft/world/level/ChunkPos',
+  'net/minecraft/world/phys/Vec3',
+  'net/minecraft/core/Vec3i',
+  'net/minecraft/world/level/Level',
+  'net/minecraft/world/level/border/WorldBorder',
 ]);
 const ALLOWED_API_MEMBERS = new Set([
   'com/mojang/brigadier/CommandDispatcher#register(Lcom/mojang/brigadier/builder/LiteralArgumentBuilder;)Lcom/mojang/brigadier/tree/LiteralCommandNode;',
@@ -159,223 +138,102 @@ const ALLOWED_API_MEMBERS = new Set([
   'com/mojang/brigadier/builder/RequiredArgumentBuilder#executes(Lcom/mojang/brigadier/Command;)Lcom/mojang/brigadier/builder/ArgumentBuilder;',
   'com/mojang/brigadier/context/CommandContext#getInput()Ljava/lang/String;',
   'com/mojang/brigadier/context/CommandContext#getSource()Ljava/lang/Object;',
-  'com/mojang/authlib/GameProfile#getId()Ljava/util/UUID;',
-  'com/mojang/authlib/GameProfile#getName()Ljava/lang/String;',
+  'com/mojang/authlib/GameProfile#id()Ljava/util/UUID;',
+  'com/mojang/authlib/GameProfile#name()Ljava/lang/String;',
   'net/fabricmc/fabric/api/command/v2/CommandRegistrationCallback#EVENTLnet/fabricmc/fabric/api/event/Event;',
   'net/fabricmc/fabric/api/event/Event#register(Ljava/lang/Object;)V',
   'net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents#SERVER_STARTEDLnet/fabricmc/fabric/api/event/Event;',
   'net/fabricmc/fabric/api/event/lifecycle/v1/ServerLifecycleEvents#SERVER_STOPPINGLnet/fabricmc/fabric/api/event/Event;',
-  'net/fabricmc/fabric/api/entity/event/v1/ServerEntityWorldChangeEvents#AFTER_PLAYER_CHANGE_WORLDLnet/fabricmc/fabric/api/event/Event;',
-  'net/fabricmc/fabric/api/entity/event/v1/ServerEntityWorldChangeEvents$AfterPlayerChange#afterChangeWorld(Lnet/minecraft/server/network/ServerPlayerEntity;Lnet/minecraft/server/world/ServerWorld;Lnet/minecraft/server/world/ServerWorld;)V',
+  'net/fabricmc/fabric/api/entity/event/v1/ServerEntityLevelChangeEvents#AFTER_PLAYER_CHANGE_LEVELLnet/fabricmc/fabric/api/event/Event;',
+  'net/fabricmc/fabric/api/entity/event/v1/ServerEntityLevelChangeEvents$AfterPlayerChange#afterChangeLevel(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/server/level/ServerLevel;)V',
   'net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents#AFTER_RESPAWNLnet/fabricmc/fabric/api/event/Event;',
-  'net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents$AfterRespawn#afterRespawn(Lnet/minecraft/server/network/ServerPlayerEntity;Lnet/minecraft/server/network/ServerPlayerEntity;Z)V',
+  'net/fabricmc/fabric/api/entity/event/v1/ServerPlayerEvents$AfterRespawn#afterRespawn(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/server/level/ServerPlayer;Z)V',
   'net/fabricmc/fabric/api/entity/event/v1/ServerLivingEntityEvents#AFTER_DEATHLnet/fabricmc/fabric/api/event/Event;',
-  'net/fabricmc/fabric/api/entity/event/v1/ServerLivingEntityEvents$AfterDeath#afterDeath(Lnet/minecraft/entity/LivingEntity;Lnet/minecraft/entity/damage/DamageSource;)V',
+  'net/fabricmc/fabric/api/entity/event/v1/ServerLivingEntityEvents$AfterDeath#afterDeath(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/damagesource/DamageSource;)V',
   'net/fabricmc/fabric/api/event/lifecycle/v1/ServerTickEvents#END_SERVER_TICKLnet/fabricmc/fabric/api/event/Event;',
   'net/fabricmc/fabric/api/message/v1/ServerMessageEvents#CHAT_MESSAGELnet/fabricmc/fabric/api/event/Event;',
   'net/fabricmc/fabric/api/networking/v1/ServerPlayConnectionEvents#DISCONNECTLnet/fabricmc/fabric/api/event/Event;',
   'net/fabricmc/fabric/api/networking/v1/ServerPlayConnectionEvents#JOINLnet/fabricmc/fabric/api/event/Event;',
-  'net/fabricmc/fabric/api/networking/v1/ServerPlayConnectionEvents$Join#onPlayReady(Lnet/minecraft/server/network/ServerPlayNetworkHandler;Lnet/fabricmc/fabric/api/networking/v1/PacketSender;Lnet/minecraft/server/MinecraftServer;)V',
-  'net/minecraft/entity/Entity#isAlive()Z',
-  'net/minecraft/entity/Entity#getPos()Lnet/minecraft/util/math/Vec3d;',
-  'net/minecraft/server/network/ServerPlayerEntity#isAlive()Z',
-  'net/minecraft/server/network/ServerPlayerEntity#isSpectator()Z',
-  'net/minecraft/server/network/ServerPlayerEntity#getPos()Lnet/minecraft/util/math/Vec3d;',
-  'net/minecraft/server/network/ServerPlayerEntity#getServerWorld()Lnet/minecraft/server/world/ServerWorld;',
-  'net/minecraft/server/MinecraftServer#getWorld(Lnet/minecraft/registry/RegistryKey;)Lnet/minecraft/server/world/ServerWorld;',
-  'net/minecraft/server/MinecraftServer#isOnThread()Z',
-  'net/minecraft/server/world/ServerWorld#getChunkManager()Lnet/minecraft/server/world/ServerChunkManager;',
-  'net/minecraft/server/world/ServerWorld#getWorldBorder()Lnet/minecraft/world/border/WorldBorder;',
-  'net/minecraft/server/world/ServerWorld#shouldTickEntity(Lnet/minecraft/util/math/BlockPos;)Z',
-  'net/minecraft/server/world/ServerChunkManager#isChunkLoaded(II)Z',
-  'net/minecraft/server/world/ServerChunkManager#isTickingFutureReady(J)Z',
-  'net/minecraft/world/chunk/ChunkManager#isChunkLoaded(II)Z',
-  'net/minecraft/util/math/BlockPos#ofFloored(DDD)Lnet/minecraft/util/math/BlockPos;',
-  'net/minecraft/util/math/BlockPos#getX()I',
-  'net/minecraft/util/math/BlockPos#getY()I',
-  'net/minecraft/util/math/BlockPos#getZ()I',
-  'net/minecraft/util/math/Vec3d#getX()D',
-  'net/minecraft/util/math/Vec3d#getY()D',
-  'net/minecraft/util/math/Vec3d#getZ()D',
-  'net/minecraft/util/math/Vec3i#getX()I',
-  'net/minecraft/util/math/Vec3i#getZ()I',
-  'net/minecraft/util/math/Position#getX()D',
-  'net/minecraft/util/math/Position#getY()D',
-  'net/minecraft/util/math/Position#getZ()D',
-  'net/minecraft/util/math/ChunkPos#toLong(II)J',
-  'net/minecraft/world/World#getWorldBorder()Lnet/minecraft/world/border/WorldBorder;',
-  'net/minecraft/world/border/WorldBorder#getBoundWest()D',
-  'net/minecraft/world/border/WorldBorder#getBoundEast()D',
-  'net/minecraft/world/border/WorldBorder#getBoundNorth()D',
-  'net/minecraft/world/border/WorldBorder#getBoundSouth()D',
-  'net/minecraft/entity/Entity#getBlockX()I',
-  'net/minecraft/entity/Entity#getBlockY()I',
-  'net/minecraft/entity/Entity#getBlockZ()I',
-  'net/minecraft/server/network/ServerPlayerEntity#getBlockX()I',
-  'net/minecraft/server/network/ServerPlayerEntity#getBlockY()I',
-  'net/minecraft/server/network/ServerPlayerEntity#getBlockZ()I',
-  'net/minecraft/server/world/ServerWorld#getRegistryKey()Lnet/minecraft/registry/RegistryKey;',
+  'net/fabricmc/fabric/api/networking/v1/ServerPlayConnectionEvents$Join#onPlayReady(Lnet/minecraft/server/network/ServerGamePacketListenerImpl;Lnet/fabricmc/fabric/api/networking/v1/PacketSender;Lnet/minecraft/server/MinecraftServer;)V',
+  'net/minecraft/world/entity/Entity#isAlive()Z',
+  'net/minecraft/world/entity/Entity#position()Lnet/minecraft/world/phys/Vec3;',
+  'net/minecraft/server/level/ServerPlayer#isAlive()Z',
+  'net/minecraft/server/level/ServerPlayer#isSpectator()Z',
+  'net/minecraft/server/level/ServerPlayer#position()Lnet/minecraft/world/phys/Vec3;',
+  'net/minecraft/server/level/ServerPlayer#level()Lnet/minecraft/server/level/ServerLevel;',
+  'net/minecraft/server/MinecraftServer#getLevel(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/server/level/ServerLevel;',
+  'net/minecraft/server/MinecraftServer#isSameThread()Z',
+  'net/minecraft/server/level/ServerLevel#getChunkSource()Lnet/minecraft/server/level/ServerChunkCache;',
+  'net/minecraft/server/level/ServerLevel#getWorldBorder()Lnet/minecraft/world/level/border/WorldBorder;',
+  'net/minecraft/server/level/ServerLevel#isPositionEntityTicking(Lnet/minecraft/core/BlockPos;)Z',
+  'net/minecraft/server/level/ServerChunkCache#hasChunk(II)Z',
+  'net/minecraft/server/level/ServerChunkCache#isPositionTicking(J)Z',
+  'net/minecraft/world/level/chunk/ChunkSource#hasChunk(II)Z',
+  'net/minecraft/core/BlockPos#containing(DDD)Lnet/minecraft/core/BlockPos;',
+  'net/minecraft/core/BlockPos#getX()I',
+  'net/minecraft/core/BlockPos#getY()I',
+  'net/minecraft/core/BlockPos#getZ()I',
+  'net/minecraft/world/phys/Vec3#x()D',
+  'net/minecraft/world/phys/Vec3#y()D',
+  'net/minecraft/world/phys/Vec3#z()D',
+  'net/minecraft/core/Vec3i#getX()I',
+  'net/minecraft/core/Vec3i#getZ()I',
+  'net/minecraft/core/Position#x()D',
+  'net/minecraft/core/Position#y()D',
+  'net/minecraft/core/Position#z()D',
+  'net/minecraft/world/level/ChunkPos#pack(II)J',
+  'net/minecraft/world/level/Level#getWorldBorder()Lnet/minecraft/world/level/border/WorldBorder;',
+  'net/minecraft/world/level/border/WorldBorder#getMinX()D',
+  'net/minecraft/world/level/border/WorldBorder#getMaxX()D',
+  'net/minecraft/world/level/border/WorldBorder#getMinZ()D',
+  'net/minecraft/world/level/border/WorldBorder#getMaxZ()D',
+  'net/minecraft/world/entity/Entity#getBlockX()I',
+  'net/minecraft/world/entity/Entity#getBlockY()I',
+  'net/minecraft/world/entity/Entity#getBlockZ()I',
+  'net/minecraft/server/level/ServerPlayer#getBlockX()I',
+  'net/minecraft/server/level/ServerPlayer#getBlockY()I',
+  'net/minecraft/server/level/ServerPlayer#getBlockZ()I',
+  'net/minecraft/server/level/ServerLevel#dimension()Lnet/minecraft/resources/ResourceKey;',
+  'net/minecraft/server/level/ServerLevel#getServer()Lnet/minecraft/server/MinecraftServer;',
   'net/fabricmc/loader/api/FabricLoader#getConfigDir()Ljava/nio/file/Path;',
   'net/fabricmc/loader/api/FabricLoader#getInstance()Lnet/fabricmc/loader/api/FabricLoader;',
   'net/fabricmc/loader/api/FabricLoader#getModContainer(Ljava/lang/String;)Ljava/util/Optional;',
   'net/fabricmc/loader/api/ModContainer#getMetadata()Lnet/fabricmc/loader/api/metadata/ModMetadata;',
   'net/fabricmc/loader/api/Version#getFriendlyString()Ljava/lang/String;',
   'net/fabricmc/loader/api/metadata/ModMetadata#getVersion()Lnet/fabricmc/loader/api/Version;',
-  'net/minecraft/server/command/CommandManager#argument(Ljava/lang/String;Lcom/mojang/brigadier/arguments/ArgumentType;)Lcom/mojang/brigadier/builder/RequiredArgumentBuilder;',
-  'net/minecraft/server/command/CommandManager#literal(Ljava/lang/String;)Lcom/mojang/brigadier/builder/LiteralArgumentBuilder;',
-  'net/minecraft/server/command/ServerCommandSource#getPlayer()Lnet/minecraft/server/network/ServerPlayerEntity;',
-  'net/minecraft/server/command/ServerCommandSource#getEntity()Lnet/minecraft/entity/Entity;',
-  'net/minecraft/server/command/ServerCommandSource#getWorld()Lnet/minecraft/server/world/ServerWorld;',
-  'net/minecraft/server/command/ServerCommandSource#sendError(Lnet/minecraft/text/Text;)V',
-  'net/minecraft/server/network/ServerPlayerEntity#networkHandlerLnet/minecraft/server/network/ServerPlayNetworkHandler;',
-  'net/minecraft/server/network/ServerPlayNetworkHandler#playerLnet/minecraft/server/network/ServerPlayerEntity;',
-  'net/minecraft/server/network/ServerPlayNetworkHandler#isConnectionOpen()Z',
-  'net/minecraft/server/network/ServerPlayNetworkHandler#onDisconnected(Lnet/minecraft/network/DisconnectionInfo;)V',
-  'net/minecraft/server/network/ServerPlayerEntity#getWorld()Lnet/minecraft/world/World;',
-  'net/minecraft/server/network/ServerPlayerEntity#getUuid()Ljava/util/UUID;',
-  'net/minecraft/server/network/ServerPlayerEntity#getServer()Lnet/minecraft/server/MinecraftServer;',
-  'net/minecraft/server/network/ServerPlayerEntity#getCommandSource()Lnet/minecraft/server/command/ServerCommandSource;',
-  'net/minecraft/server/network/ServerPlayerEntity#getGameProfile()Lcom/mojang/authlib/GameProfile;',
-  'net/minecraft/server/network/ServerPlayerEntity#sendMessage(Lnet/minecraft/text/Text;Z)V',
-  'net/minecraft/registry/RegistryKey#getValue()Lnet/minecraft/util/Identifier;',
-  'net/minecraft/server/PlayerManager#getPlayer(Ljava/util/UUID;)Lnet/minecraft/server/network/ServerPlayerEntity;',
-  'net/minecraft/server/PlayerManager#getPlayerList()Ljava/util/List;',
-  'net/minecraft/server/MinecraftServer#getPlayerManager()Lnet/minecraft/server/PlayerManager;',
-  'net/minecraft/server/MinecraftServer#isOnlineMode()Z',
-  'net/minecraft/server/command/ServerCommandSource#getServer()Lnet/minecraft/server/MinecraftServer;',
-  'net/minecraft/network/message/FilterMask#isPassThrough()Z',
-  'net/minecraft/network/message/MessageType#CHATLnet/minecraft/registry/RegistryKey;',
-  'net/minecraft/network/message/MessageType$Parameters#type()Lnet/minecraft/registry/entry/RegistryEntry;',
-  'net/minecraft/network/message/SignedMessage#filterMask()Lnet/minecraft/network/message/FilterMask;',
-  'net/minecraft/network/message/SignedMessage#getSender()Ljava/util/UUID;',
-  'net/minecraft/network/message/SignedMessage#getSignedContent()Ljava/lang/String;',
-  'net/minecraft/network/message/SignedMessage#hasSignature()Z',
-  'net/minecraft/registry/entry/RegistryEntry#matchesKey(Lnet/minecraft/registry/RegistryKey;)Z',
-  'net/minecraft/text/Text#literal(Ljava/lang/String;)Lnet/minecraft/text/MutableText;',
-  'net/minecraft/util/Identifier#toString()Ljava/lang/String;',
-  'net/minecraft/world/World#getRegistryKey()Lnet/minecraft/registry/RegistryKey;',
+  'net/minecraft/commands/Commands#argument(Ljava/lang/String;Lcom/mojang/brigadier/arguments/ArgumentType;)Lcom/mojang/brigadier/builder/RequiredArgumentBuilder;',
+  'net/minecraft/commands/Commands#literal(Ljava/lang/String;)Lcom/mojang/brigadier/builder/LiteralArgumentBuilder;',
+  'net/minecraft/commands/CommandSourceStack#getPlayer()Lnet/minecraft/server/level/ServerPlayer;',
+  'net/minecraft/commands/CommandSourceStack#getEntity()Lnet/minecraft/world/entity/Entity;',
+  'net/minecraft/commands/CommandSourceStack#getLevel()Lnet/minecraft/server/level/ServerLevel;',
+  'net/minecraft/commands/CommandSourceStack#sendFailure(Lnet/minecraft/network/chat/Component;)V',
+  'net/minecraft/server/level/ServerPlayer#connectionLnet/minecraft/server/network/ServerGamePacketListenerImpl;',
+  'net/minecraft/server/network/ServerGamePacketListenerImpl#playerLnet/minecraft/server/level/ServerPlayer;',
+  'net/minecraft/server/network/ServerGamePacketListenerImpl#isAcceptingMessages()Z',
+  'net/minecraft/server/network/ServerGamePacketListenerImpl#onDisconnect(Lnet/minecraft/network/DisconnectionDetails;)V',
+  'net/minecraft/server/level/ServerPlayer#getUUID()Ljava/util/UUID;',
+  'net/minecraft/server/level/ServerPlayer#createCommandSourceStack()Lnet/minecraft/commands/CommandSourceStack;',
+  'net/minecraft/server/level/ServerPlayer#commandSource()Lnet/minecraft/commands/CommandSource;',
+  'net/minecraft/server/level/ServerPlayer#getGameProfile()Lcom/mojang/authlib/GameProfile;',
+  'net/minecraft/server/level/ServerPlayer#sendSystemMessage(Lnet/minecraft/network/chat/Component;Z)V',
+  'net/minecraft/resources/ResourceKey#identifier()Lnet/minecraft/resources/Identifier;',
+  'net/minecraft/server/players/PlayerList#getPlayer(Ljava/util/UUID;)Lnet/minecraft/server/level/ServerPlayer;',
+  'net/minecraft/server/players/PlayerList#getPlayers()Ljava/util/List;',
+  'net/minecraft/server/MinecraftServer#getPlayerList()Lnet/minecraft/server/players/PlayerList;',
+  'net/minecraft/server/MinecraftServer#usesAuthentication()Z',
+  'net/minecraft/commands/CommandSourceStack#getServer()Lnet/minecraft/server/MinecraftServer;',
+  'net/minecraft/network/chat/FilterMask#isEmpty()Z',
+  'net/minecraft/network/chat/ChatType#CHATLnet/minecraft/resources/ResourceKey;',
+  'net/minecraft/network/chat/ChatType$Bound#chatType()Lnet/minecraft/core/Holder;',
+  'net/minecraft/network/chat/PlayerChatMessage#filterMask()Lnet/minecraft/network/chat/FilterMask;',
+  'net/minecraft/network/chat/PlayerChatMessage#sender()Ljava/util/UUID;',
+  'net/minecraft/network/chat/PlayerChatMessage#signedContent()Ljava/lang/String;',
+  'net/minecraft/network/chat/PlayerChatMessage#hasSignature()Z',
+  'net/minecraft/core/Holder#is(Lnet/minecraft/resources/ResourceKey;)Z',
+  'net/minecraft/network/chat/Component#literal(Ljava/lang/String;)Lnet/minecraft/network/chat/MutableComponent;',
+  'net/minecraft/resources/Identifier#toString()Ljava/lang/String;',
+  'net/minecraft/world/level/Level#dimension()Lnet/minecraft/resources/ResourceKey;',
 ]);
-const CLASS_INTERMEDIARY_TO_NAMED = new Map([
-  ['net/minecraft/class_9812', 'net/minecraft/network/DisconnectionInfo'],
-  ['net/minecraft/class_1297', 'net/minecraft/entity/Entity'],
-  ['net/minecraft/class_1309', 'net/minecraft/entity/LivingEntity'],
-  ['net/minecraft/class_1282', 'net/minecraft/entity/damage/DamageSource'],
-  ['net/minecraft/class_3218', 'net/minecraft/server/world/ServerWorld'],
-  ['net/minecraft/class_3215', 'net/minecraft/server/world/ServerChunkManager'],
-  ['net/minecraft/class_2802', 'net/minecraft/world/chunk/ChunkManager'],
-  ['net/minecraft/class_2784', 'net/minecraft/world/border/WorldBorder'],
-  ['net/minecraft/class_2338', 'net/minecraft/util/math/BlockPos'],
-  ['net/minecraft/class_1923', 'net/minecraft/util/math/ChunkPos'],
-  ['net/minecraft/class_243', 'net/minecraft/util/math/Vec3d'],
-  ['net/minecraft/class_2382', 'net/minecraft/util/math/Vec3i'],
-  ['net/minecraft/class_2374', 'net/minecraft/util/math/Position'],
-  ['net/minecraft/class_1255', 'net/minecraft/util/thread/ThreadExecutor'],
-  ['net/minecraft/class_1937', 'net/minecraft/world/World'],
-  ['net/minecraft/class_2556', 'net/minecraft/network/message/MessageType'],
-  ['net/minecraft/class_2556$class_7602', 'net/minecraft/network/message/MessageType$Parameters'],
-  ['net/minecraft/class_7649', 'net/minecraft/network/message/FilterMask'],
-  ['net/minecraft/class_7635', 'net/minecraft/network/message/LastSeenMessageList'],
-  ['net/minecraft/class_6880', 'net/minecraft/registry/entry/RegistryEntry'],
-  ['net/minecraft/class_2168', 'net/minecraft/server/command/ServerCommandSource'],
-  ['net/minecraft/class_2165', 'net/minecraft/server/command/CommandOutput'],
-  ['net/minecraft/class_2170', 'net/minecraft/server/command/CommandManager'],
-  ['net/minecraft/class_2170$class_5364', 'net/minecraft/server/command/CommandManager$RegistrationEnvironment'],
-  ['net/minecraft/class_2561', 'net/minecraft/text/Text'],
-  ['net/minecraft/class_2960', 'net/minecraft/util/Identifier'],
-  ['net/minecraft/class_3222', 'net/minecraft/server/network/ServerPlayerEntity'],
-  ['net/minecraft/class_3244', 'net/minecraft/server/network/ServerPlayNetworkHandler'],
-  ['net/minecraft/class_3324', 'net/minecraft/server/PlayerManager'],
-  ['net/minecraft/class_5250', 'net/minecraft/text/MutableText'],
-  ['net/minecraft/class_5321', 'net/minecraft/registry/RegistryKey'],
-  ['net/minecraft/class_7157', 'net/minecraft/command/CommandRegistryAccess'],
-  ['net/minecraft/class_2378', 'net/minecraft/registry/Registry'],
-  ['net/minecraft/class_7471', 'net/minecraft/network/message/SignedMessage'],
-  ['net/minecraft/class_2797', 'net/minecraft/network/packet/c2s/play/ChatMessageC2SPacket'],
-  ['net/minecraft/class_7472', 'net/minecraft/network/packet/c2s/play/CommandExecutionC2SPacket'],
-  ['net/minecraft/class_9449', 'net/minecraft/network/packet/c2s/play/ChatCommandSignedC2SPacket'],
-  ['net/minecraft/class_7469', 'net/minecraft/network/message/MessageSignatureData'],
-  ['net/minecraft/class_8710', 'net/minecraft/network/packet/CustomPayload'],
-  ['net/minecraft/class_2658', 'net/minecraft/network/packet/s2c/common/CustomPayloadS2CPacket'],
-  ['net/minecraft/class_2817', 'net/minecraft/network/packet/c2s/common/CustomPayloadC2SPacket'],
-  ['net/minecraft/class_8610', 'net/minecraft/server/network/ServerConfigurationNetworkHandler'],
-  ['net/minecraft/class_8609', 'net/minecraft/server/network/ServerCommonNetworkHandler'],
-  ['net/minecraft/class_8612', 'net/minecraft/server/network/SendResourcePackTask'],
-  ['net/minecraft/class_2720', 'net/minecraft/network/packet/s2c/common/ResourcePackSendS2CPacket'],
-]);
-const MEMBER_INTERMEDIARY_TO_NAMED = new Map([
-  ['net/minecraft/class_1937#method_27983()Lnet/minecraft/class_5321;', 'getRegistryKey'],
-  ['net/minecraft/class_3218#method_27983()Lnet/minecraft/class_5321;', 'getRegistryKey'],
-  ['net/minecraft/class_2556#field_11737Lnet/minecraft/class_5321;', 'CHAT'],
-  ['net/minecraft/class_2556$class_7602#comp_919()Lnet/minecraft/class_6880;', 'type'],
-  ['net/minecraft/class_6880#method_40225(Lnet/minecraft/class_5321;)Z', 'matchesKey'],
-  ['net/minecraft/class_7649#method_45087()Z', 'isPassThrough'],
-  ['net/minecraft/class_7471#comp_981()Lnet/minecraft/class_7649;', 'filterMask'],
-  ['net/minecraft/class_7471#method_46292()Ljava/util/UUID;', 'getSender'],
-  ['net/minecraft/class_7471#method_44862()Ljava/lang/String;', 'getSignedContent'],
-  ['net/minecraft/class_7471#method_46294()Z', 'hasSignature'],
-  ['net/minecraft/class_2168#method_44023()Lnet/minecraft/class_3222;', 'getPlayer'],
-  ['net/minecraft/class_2168#method_9228()Lnet/minecraft/class_1297;', 'getEntity'],
-  ['net/minecraft/class_2168#method_9225()Lnet/minecraft/class_3218;', 'getWorld'],
-  ['net/minecraft/class_2168#method_9213(Lnet/minecraft/class_2561;)V', 'sendError'],
-  ['net/minecraft/class_2168#method_9211()Lnet/minecraft/server/MinecraftServer;', 'getServer'],
-  ['net/minecraft/server/MinecraftServer#method_3828()Z', 'isOnlineMode'],
-  ['net/minecraft/class_2170#method_9244(Ljava/lang/String;Lcom/mojang/brigadier/arguments/ArgumentType;)Lcom/mojang/brigadier/builder/RequiredArgumentBuilder;', 'argument'],
-  ['net/minecraft/class_2170#method_9247(Ljava/lang/String;)Lcom/mojang/brigadier/builder/LiteralArgumentBuilder;', 'literal'],
-  ['net/minecraft/class_2561#method_43470(Ljava/lang/String;)Lnet/minecraft/class_5250;', 'literal'],
-  ['net/minecraft/class_3222#field_13987Lnet/minecraft/class_3244;', 'networkHandler'],
-  ['net/minecraft/class_3244#field_14140Lnet/minecraft/class_3222;', 'player'],
-  ['net/minecraft/class_3244#method_48106()Z', 'isConnectionOpen'],
-  ['net/minecraft/class_3222#method_37908()Lnet/minecraft/class_1937;', 'getWorld'],
-  ['net/minecraft/class_3222#method_5805()Z', 'isAlive'],
-  ['net/minecraft/class_3222#method_31477()I', 'getBlockX'],
-  ['net/minecraft/class_3222#method_31478()I', 'getBlockY'],
-  ['net/minecraft/class_3222#method_31479()I', 'getBlockZ'],
-  ['net/minecraft/class_3222#method_5667()Ljava/util/UUID;', 'getUuid'],
-  ['net/minecraft/class_3222#method_5682()Lnet/minecraft/server/MinecraftServer;', 'getServer'],
-  ['net/minecraft/class_3222#method_5671()Lnet/minecraft/class_2168;', 'getCommandSource'],
-  ['net/minecraft/class_3222#method_51469()Lnet/minecraft/class_3218;', 'getServerWorld'],
-  ['net/minecraft/class_3222#method_19538()Lnet/minecraft/class_243;', 'getPos'],
-  ['net/minecraft/class_3222#method_7325()Z', 'isSpectator'],
-  ['net/minecraft/server/MinecraftServer#method_3847(Lnet/minecraft/class_5321;)Lnet/minecraft/class_3218;', 'getWorld'],
-  ['net/minecraft/class_3218#method_14178()Lnet/minecraft/class_3215;', 'getChunkManager'],
-  ['net/minecraft/class_3218#method_8621()Lnet/minecraft/class_2784;', 'getWorldBorder'],
-  ['net/minecraft/class_3218#method_37118(Lnet/minecraft/class_2338;)Z', 'shouldTickEntity'],
-  ['net/minecraft/class_3215#method_12123(II)Z', 'isChunkLoaded'],
-  ['net/minecraft/class_2802#method_12123(II)Z', 'isChunkLoaded'],
-  ['net/minecraft/class_3215#method_37114(J)Z', 'isTickingFutureReady'],
-  ['net/minecraft/class_2338#method_49637(DDD)Lnet/minecraft/class_2338;', 'ofFloored'],
-  ['net/minecraft/class_2338#method_10263()I', 'getX'],
-  ['net/minecraft/class_2338#method_10264()I', 'getY'],
-  ['net/minecraft/class_2338#method_10260()I', 'getZ'],
-  ['net/minecraft/class_243#method_10216()D', 'getX'],
-  ['net/minecraft/class_243#method_10214()D', 'getY'],
-  ['net/minecraft/class_243#method_10215()D', 'getZ'],
-  ['net/minecraft/class_2374#method_10216()D', 'getX'],
-  ['net/minecraft/class_2374#method_10214()D', 'getY'],
-  ['net/minecraft/class_2374#method_10215()D', 'getZ'],
-  ['net/minecraft/class_2382#method_10263()I', 'getX'],
-  ['net/minecraft/class_2382#method_10264()I', 'getY'],
-  ['net/minecraft/class_2382#method_10260()I', 'getZ'],
-  ['net/minecraft/class_1923#method_8331(II)J', 'toLong'],
-  ['net/minecraft/class_1937#method_8621()Lnet/minecraft/class_2784;', 'getWorldBorder'],
-  ['net/minecraft/class_2784#method_11976()D', 'getBoundWest'],
-  ['net/minecraft/class_2784#method_11963()D', 'getBoundEast'],
-  ['net/minecraft/class_2784#method_11958()D', 'getBoundNorth'],
-  ['net/minecraft/class_2784#method_11977()D', 'getBoundSouth'],
-  ['net/minecraft/class_1255#method_18854()Z', 'isOnThread'],
-  ['net/minecraft/server/MinecraftServer#method_18854()Z', 'isOnThread'],
-  ['net/minecraft/class_3222#method_7334()Lcom/mojang/authlib/GameProfile;', 'getGameProfile'],
-  ['net/minecraft/class_3222#method_7353(Lnet/minecraft/class_2561;Z)V', 'sendMessage'],
-  ['net/minecraft/class_3324#method_14602(Ljava/util/UUID;)Lnet/minecraft/class_3222;', 'getPlayer'],
-  ['net/minecraft/class_3324#method_14571()Ljava/util/List;', 'getPlayerList'],
-  ['net/minecraft/class_5321#method_29177()Lnet/minecraft/class_2960;', 'getValue'],
-  ['net/minecraft/server/MinecraftServer#method_3760()Lnet/minecraft/class_3324;', 'getPlayerManager'],
-  ['net/minecraft/class_8610#method_52411()V', 'queueSendResourcePackTask'],
-  ['net/minecraft/class_2378#method_10230(Lnet/minecraft/class_2378;Lnet/minecraft/class_2960;Ljava/lang/Object;)Ljava/lang/Object;', 'register'],
-  ['net/minecraft/class_2378#method_39197(Lnet/minecraft/class_2378;Lnet/minecraft/class_5321;Ljava/lang/Object;)Ljava/lang/Object;', 'register'],
-  ['net/minecraft/class_2378#method_10226(Lnet/minecraft/class_2378;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;', 'register'],
-]);
-
 const crcTable = makeCrcTable();
 
 export function verifyJar(jarPath) {
@@ -390,7 +248,7 @@ export function verifyJar(jarPath) {
   const entries = readZipEntries(bytes, startedAt);
   const required = [
     'fabric.mod.json', 'worldspeaker-deployment.json', 'worldspeaker-deployment.properties',
-    'worldspeaker-deployment.sha256', SERVER_OUTPUT_MIXIN_CONFIG, 'worldspeaker-refmap.json',
+    'worldspeaker-deployment.sha256', SERVER_OUTPUT_MIXIN_CONFIG,
     PRIVATE_FILE_READER_RESOURCE,
   ];
   for (const name of required) if (!entries.has(name)) reject('required-entry-missing', `entry=${name}`);
@@ -427,6 +285,7 @@ export function verifyJar(jarPath) {
     else if (REVIEWED_MIXIN_ENTRIES.includes(name) && !parsed.constants.includes('Lorg/spongepowered/asm/mixin/Mixin;')) {
       reject('mixin-class-annotation-missing', `entry=${name}; expected @Mixin`);
     }
+    if (REVIEWED_MIXIN_ENTRIES.includes(name)) inspectNativeMixinAnnotations(parsed, name);
     for (const className of parsed.classes) refs.classReferences.push({ name: className, entry: name });
     for (const constant of parsed.constants) {
       if (constant.startsWith('Lorg/spongepowered/asm/mixin/')) {
@@ -527,9 +386,9 @@ export function parseClassFile(bytes, entryName = '<class>') {
   const reader = new ClassReader(bytes, entryName);
   const magic = reader.u4();
   if (magic !== 0xcafebabe) reject('malformed-class', `entry=${entryName}; bad magic`);
-  reader.u2(); // minor version
+  const minor = reader.u2();
   const major = reader.u2();
-  if (major < 45 || major > 70) reject('malformed-class', `entry=${entryName}; unsupported class version=${major}`);
+  if (major < 45 || major > 69 || minor === 0xffff) reject('malformed-class', `entry=${entryName}; unsupported class version=${major}.${minor}`);
   const cpCount = reader.u2();
   if (cpCount < 1 || cpCount > MAX_CONSTANT_POOL_COUNT) reject('constant-pool-limit', `entry=${entryName}; count=${cpCount}`);
   const cp = new Array(cpCount);
@@ -542,6 +401,8 @@ export function parseClassFile(bytes, entryName = '<class>') {
         break;
       }
       case 3:
+        cp[index] = { tag, value: reader.u4() | 0 };
+        break;
       case 4:
         reader.skip(4);
         cp[index] = { tag };
@@ -624,7 +485,7 @@ export function parseClassFile(bytes, entryName = '<class>') {
   for (let i = 0; i < interfaceCount; i += 1) className(reader.u2());
   const fields = skipMembers(reader, cp, utf8, entryName, classes);
   const methods = skipMembers(reader, cp, utf8, entryName, classes);
-  skipAttributes(reader, cp, utf8, entryName);
+  const annotations = skipAttributes(reader, cp, utf8, entryName);
   if (reader.offset !== bytes.length) reject('malformed-class', `entry=${entryName}; trailing class bytes=${bytes.length - reader.offset}`);
   return {
     classes,
@@ -634,6 +495,7 @@ export function parseClassFile(bytes, entryName = '<class>') {
     methods,
     classAccess,
     thisClass,
+    annotations,
   };
 }
 
@@ -704,6 +566,7 @@ function inspectPaths(entries) {
     if (lower.startsWith('assets/') || lower.startsWith('data/')) reject('custom-content-entry', `entry=${name}`);
     if (lower.endsWith('.jar')) reject('nested-jar', `entry=${name}`);
     if (lower.endsWith('.accesswidener')) reject('mixin-or-access-widener', `entry=${name}`);
+    if (lower.endsWith('refmap.json')) reject('metadata-mixin-boundary-invalid', `entry=${name}; native official names require no refmap`);
     if (lower.endsWith('.mixins.json') && name !== SERVER_OUTPUT_MIXIN_CONFIG) {
       reject('mixin-or-access-widener', `entry=${name}`);
     }
@@ -716,7 +579,6 @@ function inspectPaths(entries) {
 function inspectMetadata(entries) {
   const fabric = parseJson(entries.get('fabric.mod.json'), 'fabric.mod.json');
   const mixinConfig = parseJson(entries.get(SERVER_OUTPUT_MIXIN_CONFIG), SERVER_OUTPUT_MIXIN_CONFIG);
-  const refmap = parseJson(entries.get('worldspeaker-refmap.json'), 'worldspeaker-refmap.json');
   const embeddedBytes = entries.get('worldspeaker-deployment.json');
   const embedded = parseJson(embeddedBytes, 'worldspeaker-deployment.json');
   const canonicalBytes = readFileSync(resolve(REPOSITORY_ROOT, 'compatibility/deployment.json'));
@@ -741,10 +603,9 @@ function inspectMetadata(entries) {
         required: true,
         minVersion: '0.8.5',
         package: 'org.worldspeaker.mixin',
-        compatibilityLevel: 'JAVA_21',
-        refmap: 'worldspeaker-refmap.json',
-         mixins: REVIEWED_MIXIN_NAMES,
-       }) || stableJson(refmap) !== stableJson(EXPECTED_MIXIN_REFMAP) ||
+        compatibilityLevel: 'JAVA_25',
+          mixins: REVIEWED_MIXIN_NAMES,
+       }) ||
        Object.hasOwn(fabric, 'accessWidener') || Object.hasOwn(fabric, 'access_widener')) {
     reject('metadata-mixin-boundary-invalid',
       `entry=fabric.mod.json; expected only server accessor config=${SERVER_OUTPUT_MIXIN_CONFIG}`);
@@ -756,7 +617,8 @@ function inspectMetadata(entries) {
   if (fabric.depends?.minecraft !== embedded.target.minecraft ||
       fabric.depends?.fabricloader !== embedded.runtimeDependencies?.fabricLoader ||
       fabric.depends?.['fabric-api'] !== embedded.runtimeDependencies?.fabricApi ||
-      fabric.depends?.java !== '>=21') {
+      embedded.target.minecraft !== '26.3' || embedded.target.java?.major !== 25 ||
+      fabric.depends?.java !== '>=25') {
     reject('metadata-dependency-drift', 'entry=fabric.mod.json; dependencies disagree with embedded deployment contract');
   }
   if (props.deploymentId !== embedded.deploymentId || props.manifestRevision !== embedded.manifestRevision ||
@@ -771,11 +633,9 @@ function inspectMetadata(entries) {
 function inspectApiReferences(refs) {
   for (const ref of refs.members) {
     if (!isGameApi(ref.owner)) continue;
-    const mapped = mappedReference(ref);
-    const forbidden = classifyForbidden(mapped.owner, mapped.name);
+    const forbidden = classifyForbidden(ref.owner, ref.name);
     const symbol = `${ref.owner}#${ref.name}${ref.descriptor}`;
-    const mappedSymbol = `${mapped.owner}#${mapped.name}${mapped.descriptor}`;
-    if (forbidden) reject(forbidden, `entry=${ref.entry}; reference=${symbol}; mapped=${mappedSymbol}`);
+    if (forbidden) reject(forbidden, `entry=${ref.entry}; reference=${symbol}`);
     if (!isAllowedMember(ref)) reject('unknown-game-api-reference', `entry=${ref.entry}; reference=${symbol}`);
   }
   for (const { name, entry } of refs.classReferences) {
@@ -790,25 +650,24 @@ function inspectApiReferences(refs) {
       }
       continue;
     }
-    const mappedName = canonicalClass(name);
-    if (isClientApi(name) || isClientApi(mappedName)) reject('client-api-reference', `reference=${name}`);
-    const forbidden = classifyForbiddenClass(mappedName);
-    if (forbidden) reject(forbidden, `reference=${name}; mapped=${mappedName}`);
+    if (isClientApi(name)) reject('client-api-reference', `reference=${name}`);
+    const forbidden = classifyForbiddenClass(name);
+    if (forbidden) reject(forbidden, `reference=${name}`);
     if (isGameApi(name) && !isAllowedClass(name)) reject('unknown-game-api-reference', `reference=${name}`);
   }
 }
 
 function inspectCommandCaptureHandlers(parsed, entry) {
   const handlers = [
-    ['worldspeaker$bindUnsignedCommandReceipt', 'CommandExecutionC2SPacket'],
-    ['worldspeaker$bindSignedCommandReceipt', 'ChatCommandSignedC2SPacket'],
+    ['worldspeaker$bindUnsignedCommandReceipt', 'ServerboundChatCommandPacket'],
+    ['worldspeaker$bindSignedCommandReceipt', 'ServerboundChatCommandSignedPacket'],
   ];
   for (const [name, packet] of handlers) {
     const methods = parsed.methods.filter((method) => method.name === name);
     const descriptor = '(Lorg/spongepowered/asm/mixin/injection/invoke/arg/Args;' +
-      `Lnet/minecraft/network/packet/c2s/play/${packet};)V`;
+      `Lnet/minecraft/network/protocol/game/${packet};)V`;
     if (methods.length !== 1 || methods[0].access !== 0x0002 ||
-        mapDescriptorClasses(methods[0].descriptor) !== descriptor ||
+        methods[0].descriptor !== descriptor ||
         !parsed.constants.includes('Lorg/spongepowered/asm/mixin/injection/ModifyArgs;') ||
         parsed.constants.includes('Lorg/spongepowered/asm/mixin/injection/ModifyArg;')) {
       reject('command-capture-mixin-bytecode-invalid', `entry=${entry}; handler=${name}; expected enclosing packet capture with @ModifyArgs`);
@@ -825,50 +684,96 @@ function inspectServerOutputAccessorClass(parsed, entry) {
   ].sort();
   const expectedMethod = parsed.methods.length === 1 && parsed.methods[0].access === 0x0401 &&
     parsed.methods[0].name === 'worldspeaker$getCommandOutput' &&
-    mapDescriptorClasses(parsed.methods[0].descriptor) === '()Lnet/minecraft/server/command/CommandOutput;';
+    parsed.methods[0].descriptor === '()Lnet/minecraft/commands/CommandSource;';
   const expectedClassReferences = new Set([
     'java/lang/Object',
-    'net/minecraft/server/command/CommandOutput',
-    'net/minecraft/server/command/ServerCommandSource',
+    'net/minecraft/commands/CommandSource',
+    'net/minecraft/commands/CommandSourceStack',
   ]);
   const annotationClassReferences = new Set();
   for (const constant of parsed.constants) addDescriptorClasses(constant, annotationClassReferences);
   const actualGameReferences = [...new Set([...parsed.classes, ...annotationClassReferences])]
-    .filter((name) => canonicalClass(name).startsWith('net/minecraft/'))
-    .map(canonicalClass);
+    .filter((name) => name.startsWith('net/minecraft/'));
   if (parsed.thisClass !== SERVER_OUTPUT_MIXIN_CLASS || (parsed.classAccess & 0x0200) === 0 ||
-      parsed.fields.length !== 0 || !expectedMethod || !parsed.constants.includes('output') ||
+      parsed.fields.length !== 0 || !expectedMethod || !parsed.constants.includes('source') ||
       stableJson(annotationTypes) !== stableJson(expectedAnnotationTypes) ||
       actualGameReferences.some((name) => !expectedClassReferences.has(name)) ||
       [...expectedClassReferences].some((name) => name.startsWith('net/minecraft/') && !actualGameReferences.includes(name))) {
-    reject('mixin-accessor-bytecode-invalid', `entry=${entry}; expected only ServerCommandSource.output accessor`);
+    reject('mixin-accessor-bytecode-invalid', `entry=${entry}; expected only CommandSourceStack.source accessor`);
   }
 }
 
-function canonicalClass(name) {
-  return CLASS_INTERMEDIARY_TO_NAMED.get(name) ?? name;
-}
-
-function canonicalMember(ref) {
-  const mapped = mappedReference(ref);
-  return `${mapped.owner}#${mapped.name}${mapped.descriptor}`;
-}
-
-function mappedReference(ref) {
-  return {
-    owner: canonicalClass(ref.owner),
-    name: MEMBER_INTERMEDIARY_TO_NAMED.get(`${ref.owner}#${ref.name}${ref.descriptor}`) ?? ref.name,
-    descriptor: mapDescriptorClasses(ref.descriptor),
+// Native names have no remap table to pin. Inspect the actual annotations instead:
+// adding another target, injection, cancellation flag, slice or redirect fails closed.
+function inspectNativeMixinAnnotations(parsed, entry) {
+  const annotation = (name, values) => ({ type: `Lorg/spongepowered/asm/mixin/${name};`, values });
+  const inject = (method, at, extra = {}) => annotation('injection/Inject', {
+    method: [method], at: [annotation('injection/At', { value: at })], ...extra,
+  });
+  const bind = (method) => annotation('injection/ModifyArgs', {
+    method: [method],
+    at: [annotation('injection/At', {
+      value: 'INVOKE',
+      target: 'Lnet/minecraft/server/network/ServerGamePacketListenerImpl;tryHandleChat(Ljava/lang/String;ZLjava/lang/Runnable;)V',
+    })],
+    require: 1, allow: 1,
+  });
+  const name = entry.slice('org/worldspeaker/mixin/'.length, -'.class'.length);
+  const targets = {
+    ServerCommandSourceOutputAccessor: 'net/minecraft/commands/CommandSourceStack',
+    ChatMessageC2SPacketCaptureMixin: 'net/minecraft/network/protocol/game/ServerboundChatPacket',
+    CommandExecutionC2SPacketCaptureMixin: 'net/minecraft/network/protocol/game/ServerboundChatCommandPacket',
+    ChatCommandSignedC2SPacketCaptureMixin: 'net/minecraft/network/protocol/game/ServerboundChatCommandSignedPacket',
+    SignedMessageCaptureMixin: 'net/minecraft/network/chat/PlayerChatMessage',
+    ServerPlayNetworkHandlerInvocationMixin: 'net/minecraft/server/network/ServerGamePacketListenerImpl',
   };
+  const expected = {
+    ServerCommandSourceOutputAccessor: {
+      worldspeaker$getCommandOutput: annotation('gen/Accessor', { value: 'source' }),
+    },
+    ServerPlayNetworkHandlerInvocationMixin: {
+      worldspeaker$captureSignedChat: inject('handleChat', 'HEAD'),
+      worldspeaker$captureUnsignedCommand: inject('handleChatCommand', 'HEAD'),
+      worldspeaker$captureSignedCommand: inject('handleSignedChatCommand', 'HEAD'),
+      worldspeaker$retireCaptureHandoffs: inject('onDisconnect', 'HEAD'),
+      worldspeaker$attachChatReceipt: inject('getSignedMessage', 'RETURN', { cancellable: 1 }),
+      worldspeaker$bindUnsignedCommandReceipt: bind('handleChatCommand'),
+      worldspeaker$bindSignedCommandReceipt: bind('handleSignedChatCommand'),
+    },
+    SignedMessageCaptureMixin: {
+      worldspeaker$copyUnsignedContent: inject('withUnsignedContent', 'RETURN'),
+      worldspeaker$copyWithoutUnsigned: inject('removeUnsignedContent', 'RETURN'),
+      worldspeaker$copyFilterMask: inject('filter(Lnet/minecraft/network/chat/FilterMask;)Lnet/minecraft/network/chat/PlayerChatMessage;', 'RETURN'),
+      worldspeaker$copyFilterMaskEnabled: inject('filter(Z)Lnet/minecraft/network/chat/PlayerChatMessage;', 'RETURN'),
+      worldspeaker$copyStrippedSignature: inject('removeSignature', 'RETURN'),
+    },
+  }[name] ?? {};
+  const isMixinAnnotation = (value) => value.type.startsWith('Lorg/spongepowered/asm/mixin/');
+  const classAnnotations = parsed.annotations.filter(isMixinAnnotation);
+  const expectedClass = annotation('Mixin', { value: [{ class: `L${targets[name]};` }] });
+  const actual = {};
+  for (const method of parsed.methods) {
+    const annotations = method.annotations.filter((value) =>
+      isMixinAnnotation(value) && value.type !== 'Lorg/spongepowered/asm/mixin/Unique;');
+    if (annotations.length) {
+      if (annotations.length !== 1 || Object.hasOwn(actual, method.name)) {
+        reject('mixin-native-target-invalid', `entry=${entry}; handler=${method.name}`);
+      }
+      actual[method.name] = annotations[0];
+    }
+  }
+  if (stableJson(classAnnotations) !== stableJson([expectedClass]) ||
+      stableJson(actual) !== stableJson(expected)) {
+    reject('mixin-native-target-invalid', `entry=${entry}; expected reviewed native targets and injection arguments`);
+  }
 }
 
 function isAllowedClass(name) {
-  return ALLOWED_API_CLASSES.has(name) || ALLOWED_API_CLASSES.has(canonicalClass(name));
+  return ALLOWED_API_CLASSES.has(name);
 }
 
 function isAllowedMember(ref) {
-  return ALLOWED_API_MEMBERS.has(`${ref.owner}#${ref.name}${ref.descriptor}`) ||
-    ALLOWED_API_MEMBERS.has(canonicalMember(ref));
+  return ALLOWED_API_MEMBERS.has(`${ref.owner}#${ref.name}${ref.descriptor}`);
 }
 
 function isGameApi(name) {
@@ -883,10 +788,10 @@ function isClientApi(name) {
 
 function classifyForbidden(owner, member) {
   const symbol = `${owner}#${member}`;
-  if (/CustomPayload|PayloadTypeRegistry|ServerPlayNetworking/.test(owner) && /register|send|receiver/i.test(member)) return 'custom-payload-api-reference';
+  if (/Custom(?:Packet)?Payload|PayloadTypeRegistry|ServerPlayNetworking/.test(owner) && /register|send|receiver/i.test(member)) return 'custom-payload-api-reference';
   if (/ResourcePack|ServerPack|PackTask/.test(owner) || /ResourcePack/i.test(member)) return 'resource-pack-api-reference';
   if (isSignedPlayerChatApi(owner) && !isAllowedSignedChatRead(owner, member)) return 'signed-player-chat-api-reference';
-  if (/net\/minecraft\/registry\/(Registry|Registries)$/.test(owner) && /register/i.test(member)) return 'custom-registry-api-reference';
+  if (/net\/minecraft\/(?:core\/(?:Registry|registries\/(?:Registries|BuiltInRegistries))|registry\/(?:Registry|Registries))$/.test(owner) && /register/i.test(member)) return 'custom-registry-api-reference';
   if (/fabricmc\/fabric\/api\/object\/builder\/v1\/.*Registry/.test(owner) && /register|build/i.test(member)) return 'custom-registry-api-reference';
   if (symbol.includes('net/minecraft/unused/')) return 'unknown-game-api-reference';
   return null;
@@ -895,49 +800,44 @@ function classifyForbidden(owner, member) {
 function classifyForbiddenClass(name) {
   if (!isGameApi(name)) return null;
   if (name.startsWith('org/spongepowered/asm/mixin/')) return 'mixin-api-reference';
-  if (/CustomPayload|PayloadTypeRegistry|ServerPlayNetworking/.test(name)) return 'custom-payload-api-reference';
+  if (/Custom(?:Packet)?Payload|PayloadTypeRegistry|ServerPlayNetworking/.test(name)) return 'custom-payload-api-reference';
   if (/ResourcePack|ServerPack|PackTask/.test(name)) return 'resource-pack-api-reference';
   if (isSignedPlayerChatApi(name) && !isAllowedSignedChatClass(name)) return 'signed-player-chat-api-reference';
   return null;
 }
 
 function isSignedPlayerChatApi(name) {
-  return /SignedMessage|MessageSignature|PlayerChatMessage|ChatMessageC2SPacket|CommandExecutionC2SPacket|ChatCommandSignedC2SPacket|MessageType|FilterMask/.test(name);
+  return /SignedMessage|MessageSignature|PlayerChatMessage|ChatMessageC2SPacket|CommandExecutionC2SPacket|ChatCommandSignedC2SPacket|MessageType|FilterMask|ChatType|ServerboundChat(?:Command(?:Signed)?)?Packet/.test(name);
 }
 
 function isAllowedSignedChatClass(name) {
-  const canonical = canonicalClass(name);
   return [
-    'net/minecraft/network/message/FilterMask',
-    'net/minecraft/network/message/MessageType',
-    'net/minecraft/network/message/MessageType$Parameters',
-    'net/minecraft/network/message/SignedMessage',
-    'net/minecraft/network/packet/c2s/play/ChatMessageC2SPacket',
-    'net/minecraft/network/packet/c2s/play/CommandExecutionC2SPacket',
-    'net/minecraft/network/packet/c2s/play/ChatCommandSignedC2SPacket',
-  ].includes(canonical);
+    'net/minecraft/network/chat/FilterMask',
+    'net/minecraft/network/chat/ChatType',
+    'net/minecraft/network/chat/ChatType$Bound',
+    'net/minecraft/network/chat/PlayerChatMessage',
+    'net/minecraft/network/protocol/game/ServerboundChatPacket',
+    'net/minecraft/network/protocol/game/ServerboundChatCommandPacket',
+    'net/minecraft/network/protocol/game/ServerboundChatCommandSignedPacket',
+  ].includes(name);
 }
 
 function isAllowedSignedChatRead(owner, member) {
-  const pair = `${canonicalClass(owner)}#${MEMBER_INTERMEDIARY_TO_NAMED.get(`${owner}#${member}`) ?? member}`;
+  const pair = `${owner}#${member}`;
   return [
-    'net/minecraft/network/message/FilterMask#isPassThrough',
-    'net/minecraft/network/message/MessageType#CHAT',
-    'net/minecraft/network/message/MessageType$Parameters#type',
-    'net/minecraft/network/message/SignedMessage#filterMask',
-    'net/minecraft/network/message/SignedMessage#getSender',
-    'net/minecraft/network/message/SignedMessage#getSignedContent',
-    'net/minecraft/network/message/SignedMessage#hasSignature',
+    'net/minecraft/network/chat/FilterMask#isEmpty',
+    'net/minecraft/network/chat/ChatType#CHAT',
+    'net/minecraft/network/chat/ChatType$Bound#chatType',
+    'net/minecraft/network/chat/PlayerChatMessage#filterMask',
+    'net/minecraft/network/chat/PlayerChatMessage#sender',
+    'net/minecraft/network/chat/PlayerChatMessage#signedContent',
+    'net/minecraft/network/chat/PlayerChatMessage#hasSignature',
   ].includes(pair);
 }
 
 function addDescriptorClasses(descriptor, target) {
   const pattern = /L([^;<:]+)(?:<[^;]*>)?;/g;
   for (const match of descriptor.matchAll(pattern)) target.add(match[1]);
-}
-
-function mapDescriptorClasses(descriptor) {
-  return descriptor.replace(/L([^;<:]+)(?=[;<])/g, (match, name) => `L${canonicalClass(name)}`);
 }
 
 function validateConstantPool(cp, utf8, className, nameAndType, entryName) {
@@ -976,8 +876,8 @@ function skipMembers(reader, cp, utf8, entryName, classes) {
     const name = utf8(reader.u2());
     const descriptor = utf8(reader.u2());
     addDescriptorClasses(descriptor, classes);
-    skipAttributes(reader, cp, utf8, entryName);
-    members.push({ access, name, descriptor });
+    const annotations = skipAttributes(reader, cp, utf8, entryName);
+    members.push({ access, name, descriptor, annotations });
   }
   return members;
 }
@@ -985,11 +885,53 @@ function skipMembers(reader, cp, utf8, entryName, classes) {
 function skipAttributes(reader, cp, utf8, entryName) {
   const count = reader.u2();
   if (count > 8192) reject('class-attribute-count-limit', `entry=${entryName}; count=${count}`);
+  const annotations = [];
   for (let i = 0; i < count; i += 1) {
-    utf8(reader.u2());
+    const name = utf8(reader.u2());
     const length = reader.u4();
-    reader.skip(length);
+    if (name === 'RuntimeVisibleAnnotations' || name === 'RuntimeInvisibleAnnotations') {
+      const attribute = new ClassReader(reader.bytes(length), entryName);
+      const annotationCount = attribute.u2();
+      for (let j = 0; j < annotationCount; j += 1) {
+        annotations.push(readAnnotation(attribute, cp, utf8, entryName, 0));
+      }
+      if (attribute.offset !== length) reject('malformed-class', `entry=${entryName}; trailing annotation bytes`);
+    } else reader.skip(length);
   }
+  return annotations;
+}
+
+function readAnnotation(reader, cp, utf8, entryName, depth) {
+  if (depth > 16) reject('malformed-class', `entry=${entryName}; annotation nesting limit`);
+  const type = utf8(reader.u2());
+  const count = reader.u2();
+  const values = Object.create(null);
+  for (let i = 0; i < count; i += 1) {
+    const name = utf8(reader.u2());
+    if (Object.hasOwn(values, name)) reject('malformed-class', `entry=${entryName}; duplicate annotation element`);
+    values[name] = readAnnotationValue(reader, cp, utf8, entryName, depth + 1);
+  }
+  return { type, values };
+}
+
+function readAnnotationValue(reader, cp, utf8, entryName, depth) {
+  if (depth > 16) reject('malformed-class', `entry=${entryName}; annotation nesting limit`);
+  const tag = String.fromCharCode(reader.u1());
+  if (tag === 's') return utf8(reader.u2());
+  if (tag === 'c') return { class: utf8(reader.u2()) };
+  if (tag === 'e') return { enum: utf8(reader.u2()), value: utf8(reader.u2()) };
+  if (tag === '@') return readAnnotation(reader, cp, utf8, entryName, depth + 1);
+  if (tag === '[') {
+    const count = reader.u2();
+    return Array.from({ length: count }, () => readAnnotationValue(reader, cp, utf8, entryName, depth + 1));
+  }
+  const expectedTag = { B: 3, C: 3, I: 3, S: 3, Z: 3, D: 6, F: 4, J: 5 }[tag];
+  if (!expectedTag) reject('malformed-class', `entry=${entryName}; invalid annotation tag=${tag}`);
+  const value = cp[reader.u2()];
+  if (value?.tag !== expectedTag) reject('malformed-class', `entry=${entryName}; invalid annotation constant`);
+  // Only integral values are used by the reviewed annotations. Keep other
+  // primitive values tagged so they cannot compare equal to an allowed integer.
+  return expectedTag === 3 ? value.value : { primitive: tag };
 }
 
 class ClassReader {

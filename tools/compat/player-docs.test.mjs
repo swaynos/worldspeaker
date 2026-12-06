@@ -182,7 +182,10 @@ test('player instructions, generated server requirements, and packaged links agr
   assert.doesNotMatch(guide, /historical builder report.*current proof/i);
   for (const ability of manifest.unavailableAbilities) assert.ok(guide.includes(`\`${ability}\``));
 
-  assert.match(requirements, /unmodified Minecraft Java `1\.21\.1` client/);
+  assert.ok(requirements.includes(`unmodified Minecraft Java \`${manifest.target.minecraft}\` client`),
+    'server requirements must name the exact manifest client version');
+  assert.ok(guide.includes(`Minecraft Java **${manifest.target.minecraft}**`),
+    'player installation guidance must name the exact manifest client version');
   assert.match(requirements, /no client Fabric Loader, Fabric API, or Worldspeaker client mod/);
   assert.match(requirements, /Worldspeaker does not require a resource pack, custom renderer, or custom Minecraft packet extension/);
   assert.match(requirements, /server requirements only/);
@@ -217,6 +220,10 @@ test('player instructions, generated server requirements, and packaged links agr
     const packagedGuide = readFileSync(join(packageDirectory, 'player-compatibility.md'), 'utf8');
     const packagedSchema = JSON.parse(readFileSync(join(packageDirectory, 'startup-config-v1.schema.json'), 'utf8'));
     const packagedFollowupContract = startupFollowupContract(packagedSchema, 'packaged startup-config-v1.schema.json');
+    assert.ok(packagedRequirements.includes(`unmodified Minecraft Java \`${manifest.target.minecraft}\` client`),
+      'packaged requirements must preserve the exact manifest client version');
+    assert.ok(packagedGuide.includes(`Minecraft Java **${manifest.target.minecraft}**`),
+      'packaged player guidance must preserve the exact manifest client version');
     assert.deepEqual(packagedSchema, startupSchema, 'the package must include the current startup-v1 schema');
     assertServerFollowupDocumentation(packagedRequirements, 'packaged server requirements', packagedFollowupContract);
     assertPlayerFollowupDocumentation(packagedGuide, 'packaged player guide', packagedFollowupContract);

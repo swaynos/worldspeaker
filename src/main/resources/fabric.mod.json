@@ -14,7 +14,7 @@
   "depends": {
     "fabricloader": "${fabricLoaderVersion}",
     "minecraft": "${minecraftVersion}",
-    "java": ">=21",
+    "java": ">=${javaMajor}",
     "fabric-api": "${fabricApiVersion}"
   }
 }

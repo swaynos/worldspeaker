@@ -54,7 +54,9 @@ public record AbilityPolicy(long revision, List<Grant> grants, List<Denial> deni
         JsonObject policy = object(value);
         exact(policy, POLICY_FIELDS);
         if (!integer(policy.get("schemaVersion"), 1) || !safeInteger(policy.get("revision"))) throw invalid();
-        long revision = policy.get("revision").getAsLong();
+        // Reuse the exact mathematical-integer conversion used by validation. Gson's
+        // generic long conversion rejects valid zero spellings with very large exponents.
+        long revision = mathematicalInteger(policy.get("revision")).longValueExact();
         JsonObject protection = object(policy.get("protection"));
         if (!only(protection, PROTECTION_FIELDS)) throw invalid();
         String externalClaimsMode = protection.has("externalClaimsMode")

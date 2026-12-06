@@ -7,9 +7,11 @@ to deliver. It describes the whole committed product scope through epics,
 personas, system actors, and acceptance criteria. Epic order is organizational,
 not a delivery sequence, priority ranking, or set of milestones.
 
-**Status: specification, not implemented functionality.** The repository does
-not yet contain a runnable mod. A requirement here is not evidence that it has
-been implemented, tested, or qualified against OpenClaw.
+**Status: specification, not qualification evidence.** Source implementations
+exist, but the current 26.3 source port is ongoing; a successful build,
+vanilla-client join, and live dialogue have not been verified. A requirement
+here is not evidence that it has been implemented, tested, or qualified
+against OpenClaw.
 
 - This document owns product scope, user stories, and shared acceptance rules.
 - [The ability contract](ability-contract.md) specifies the deterministic
@@ -29,12 +31,19 @@ an explicit scope decision; do not silently weaken the acceptance criteria.
 ## Product scope
 
 Worldspeaker is a server-only Minecraft Java mod connecting players and one
-configurable character to OpenClaw. The selected Minecraft target is **1.21.1**
-on **Fabric Loader** (server-only) with **Java 21 LTS**. OpenClaw communicates
-via an authenticated bidirectional WebSocket transport. These are selected
-designs, not a qualified release combination. Exact loader, dependency, Java
-build, OpenClaw version, and supported extension APIs still require recorded
-compatibility evidence.
+configurable character to OpenClaw. The selected Minecraft target is the
+**latest stable Minecraft Java Edition release**, excluding snapshots,
+pre-releases, and release candidates, on **Fabric Loader** (server-only).
+Resolve and pin the exact stable game release and compatible Java runtime,
+loader, and dependencies for each candidate. The current manifest selects
+Minecraft 26.3, Java 25 / Temurin 25.0.5.1+2-LTS, Fabric Loader 0.20.1, and
+Fabric API 0.169.0+26.3, with Gradle 9.8.2, Loom 1.19.7, and the official
+namespace (`jar` task). This candidate is UNQUALIFIED; the old 1.21.1 FAIL
+evidence is historical, not current-target compatibility. OpenClaw communicates via an
+authenticated bidirectional WebSocket transport. Exact runtime builds, OpenClaw
+version, and supported extension APIs still require recorded compatibility evidence.
+An experimental host has been located and access is authorized; host behavior
+and privacy isolation remain unqualified.
 
 The committed scope includes addressed conversation, natural follow-ups,
 responsive and fair request handling, configurable persona, deterministic
@@ -192,8 +201,10 @@ agent traffic does not compromise the Minecraft runtime.
 contract, so that I can assess compatibility before installing Worldspeaker.
 
 **Acceptance criteria**
-- Minecraft Java 1.21.1 on Fabric Loader (server-only) with Java 21 LTS is
-  identified as the selected target, not an already qualified release combination.
+- The latest stable Minecraft Java Edition release on Fabric Loader
+  (server-only) is identified as the target, excluding snapshots, pre-releases,
+  and release candidates. Record the exact stable version and compatible Java
+  runtime for each candidate; selection is not release qualification.
 - Qualification records pin exact loader, dependencies, Java build, OpenClaw,
   and companion versions and include clean-install and vanilla-client tests.
 - Published artifacts identify the qualified loader, Java, OpenClaw, and required

@@ -1,12 +1,12 @@
 package org.worldspeaker.mixin;
 
-import net.minecraft.network.packet.c2s.play.CommandExecutionC2SPacket;
+import net.minecraft.network.protocol.game.ServerboundChatCommandPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.worldspeaker.bootstrap.InvocationCapture;
 import org.worldspeaker.bootstrap.PacketCaptureAccess;
 
-@Mixin(CommandExecutionC2SPacket.class)
+@Mixin(ServerboundChatCommandPacket.class)
 public abstract class CommandExecutionC2SPacketCaptureMixin implements PacketCaptureAccess {
     @Unique private volatile InvocationCapture worldspeaker$invocationCapture;
 

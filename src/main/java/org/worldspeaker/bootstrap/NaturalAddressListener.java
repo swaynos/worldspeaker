@@ -1,10 +1,10 @@
 package org.worldspeaker.bootstrap;
 
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
-import net.minecraft.network.message.FilterMask;
-import net.minecraft.network.message.MessageType;
-import net.minecraft.network.message.SignedMessage;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.network.chat.ChatType;
+import net.minecraft.network.chat.FilterMask;
+import net.minecraft.network.chat.PlayerChatMessage;
+import net.minecraft.server.level.ServerPlayer;
 import org.worldspeaker.compat.CompanionConfig;
 
 import java.util.ArrayList;
@@ -47,7 +47,7 @@ public final class NaturalAddressListener {
                 InteractionIngress.SourceFacts overflowSource = access.resolveSender(epoch, server, sender);
                 if (overflowSource == null || !overflowSource.authenticatedPlayer() ||
                         !signedSenderId.equals(overflowSource.playerId())) return;
-                InteractionIngress.Port<ServerPlayerEntity> overflowIngress = access.ingress(epoch, server);
+                InteractionIngress.Port<ServerPlayer> overflowIngress = access.ingress(epoch, server);
                 if (overflowIngress != null && access.isCurrentEpoch(epoch)) {
                     InteractionIngress.execute(callbackCapture, sender, null, InteractionIngress.Route.ASK,
                             null, overflowIngress);
@@ -88,7 +88,7 @@ public final class NaturalAddressListener {
             NaturalAddressParser.Result result = NaturalAddressParser.parse(originalText, names);
             if (result.disposition() == NaturalAddressParser.Disposition.AMBIENT) {
                 if (NaturalAddressParser.isContinuationPhrase(originalText) && access.isCurrentEpoch(epoch)) {
-                    InteractionIngress.Port<ServerPlayerEntity> followupIngress = access.ingress(epoch, server);
+                    InteractionIngress.Port<ServerPlayer> followupIngress = access.ingress(epoch, server);
                     if (followupIngress != null && access.isCurrentEpoch(epoch)) {
                         long beforeIngressNanos = access.monotonicNanos();
                         FollowupWindow.Anchor anchor = access.followupAnchor(epoch, server, source,
@@ -107,7 +107,7 @@ public final class NaturalAddressListener {
             }
             if (!access.isCurrentEpoch(epoch)) return;
 
-            InteractionIngress.Port<ServerPlayerEntity> ingress = access.ingress(epoch, server);
+            InteractionIngress.Port<ServerPlayer> ingress = access.ingress(epoch, server);
             if (ingress == null || !access.isCurrentEpoch(epoch)) return;
             InteractionIngress.Route route = result.disposition() == NaturalAddressParser.Disposition.INVALID
                     ? InteractionIngress.Route.INVALID : InteractionIngress.Route.ASK;
@@ -150,7 +150,7 @@ public final class NaturalAddressListener {
         long monotonicNanos();
 
         /** Test adapters are explicitly synthetic; production overrides this with signed-message receipt metadata. */
-        default InteractionIngress.Captured capture(SignedMessage message, InteractionIngress.Origin origin) {
+        default InteractionIngress.Captured capture(PlayerChatMessage message, InteractionIngress.Origin origin) {
             return InteractionIngress.Captured.capture(this::monotonicNanos, this::wallTimeMillis, origin);
         }
 
@@ -164,15 +164,15 @@ public final class NaturalAddressListener {
         boolean isCurrentEpoch(Object epoch);
 
         /** Called only after thread and epoch guards; implementations verify sender/server ownership. */
-        Object currentServer(Object epoch, ServerPlayerEntity sender);
+        Object currentServer(Object epoch, ServerPlayer sender);
 
         CompanionConfig config(Object epoch);
 
-        InteractionIngress.SourceFacts resolveSender(Object epoch, Object server, ServerPlayerEntity sender);
+        InteractionIngress.SourceFacts resolveSender(Object epoch, Object server, ServerPlayer sender);
 
         PlayerRoster onlineRoster(Object epoch, Object server);
 
-        InteractionIngress.Port<ServerPlayerEntity> ingress(Object epoch, Object server);
+        InteractionIngress.Port<ServerPlayer> ingress(Object epoch, Object server);
 
         /** Re-resolves the complete current conversation context and grant for this bounded input. */
         default boolean followupOpen(Object epoch, Object server, InteractionIngress.SourceFacts source,
@@ -188,26 +188,26 @@ public final class NaturalAddressListener {
         default void invalidateFollowup(Object epoch, UUID playerId) {}
 
         /** Read-only pinned Fabric/Minecraft envelope checks; tests may inject synthetic API facts. */
-        default boolean isOrdinaryChat(MessageType.Parameters params) {
-            return params != null && params.type() != null && params.type().matchesKey(MessageType.CHAT);
+        default boolean isOrdinaryChat(ChatType.Bound params) {
+            return params != null && params.chatType() != null && params.chatType().is(ChatType.CHAT);
         }
 
-        default boolean hasSignature(SignedMessage message) {
+        default boolean hasSignature(PlayerChatMessage message) {
             return message != null && message.hasSignature();
         }
 
-        default UUID signedSenderId(SignedMessage message) {
-            return message == null ? null : message.getSender();
+        default UUID signedSenderId(PlayerChatMessage message) {
+            return message == null ? null : message.sender();
         }
 
-        default boolean isPassThrough(SignedMessage message) {
+        default boolean isPassThrough(PlayerChatMessage message) {
             if (message == null) return false;
             FilterMask mask = message.filterMask();
-            return mask != null && mask.isPassThrough();
+            return mask != null && mask.isEmpty();
         }
 
-        default String signedContent(SignedMessage message) {
-            return message == null ? null : message.getSignedContent();
+        default String signedContent(PlayerChatMessage message) {
+            return message == null ? null : message.signedContent();
         }
     }
 

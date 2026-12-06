@@ -3,6 +3,11 @@ import groovy.json.JsonSlurper
 import java.security.MessageDigest
 import org.gradle.jvm.toolchain.JvmVendorSpec
 
+abstract class WorldspeakerExecutionServices {
+    @javax.inject.Inject
+    abstract org.gradle.process.ExecOperations getExecOperations()
+}
+
 def deploymentFile = file('compatibility/deployment.json')
 def deployment = new JsonSlurper().parse(deploymentFile)
 def deploymentHash = MessageDigest.getInstance('SHA-256').digest(deploymentFile.bytes).encodeHex().toString()
@@ -19,8 +24,10 @@ buildscript {
     }
 }
 
-apply plugin: 'fabric-loom'
+apply plugin: 'net.fabricmc.fabric-loom'
 apply plugin: 'java'
+
+def executionServices = objects.newInstance(WorldspeakerExecutionServices)
 
 group = 'org.worldspeaker'
 version = deployment.mod.version
@@ -43,9 +50,8 @@ repositories {
 
 dependencies {
     minecraft "com.mojang:minecraft:${deployment.target.minecraft}"
-    mappings "net.fabricmc:yarn:${deployment.buildDependencies.yarnMappings}:${deployment.buildDependencies.yarnClassifier}"
-    modImplementation "net.fabricmc:fabric-loader:${deployment.runtimeDependencies.fabricLoader}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${deployment.runtimeDependencies.fabricApi}"
+    implementation "net.fabricmc:fabric-loader:${deployment.runtimeDependencies.fabricLoader}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${deployment.runtimeDependencies.fabricApi}"
 
     testImplementation platform("org.junit:junit-bom:${deployment.buildDependencies.javaTestBom}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
@@ -219,18 +225,20 @@ processResources {
     inputs.property 'minecraftVersion', deployment.target.minecraft
     inputs.property 'fabricLoaderVersion', deployment.runtimeDependencies.fabricLoader
     inputs.property 'fabricApiVersion', deployment.runtimeDependencies.fabricApi
+    inputs.property 'javaMajor', deployment.target.java.major
     filesMatching('fabric.mod.json') {
         expand(
             version: project.version,
             minecraftVersion: deployment.target.minecraft,
             fabricLoaderVersion: deployment.runtimeDependencies.fabricLoader,
-            fabricApiVersion: deployment.runtimeDependencies.fabricApi
+            fabricApiVersion: deployment.runtimeDependencies.fabricApi,
+            javaMajor: deployment.target.java.major
         )
     }
 }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release = 21
+    options.release = deployment.target.java.major as int
     options.encoding = 'UTF-8'
 }
 
@@ -419,7 +427,7 @@ tasks.register('packageCompanion', Exec) {
 def verifyCandidateCompanionArchiveFreshness = { File archive ->
     def stdout = new ByteArrayOutputStream()
     def stderr = new ByteArrayOutputStream()
-    def result = exec {
+    def result = executionServices.execOperations.exec {
         commandLine 'node', file('tools/compat/verify-companion-package-archive.mjs').absolutePath, archive.absolutePath
         standardOutput = stdout
         errorOutput = stderr
@@ -435,7 +443,7 @@ def verifyCandidateCompanionArchiveFreshness = { File archive ->
 def verifyServerOnlyArchive = { File archive ->
     def stdout = new ByteArrayOutputStream()
     def stderr = new ByteArrayOutputStream()
-    def result = exec {
+    def result = executionServices.execOperations.exec {
         commandLine 'node', file('tools/compat/verify-server-only.mjs').absolutePath, '--jar', archive.absolutePath
         standardOutput = stdout
         errorOutput = stderr
@@ -451,7 +459,7 @@ def verifyServerOnlyArchive = { File archive ->
 def verifyGodPresetArchiveFreshness = {
     def stdout = new ByteArrayOutputStream()
     def stderr = new ByteArrayOutputStream()
-    def result = exec {
+    def result = executionServices.execOperations.exec {
         commandLine 'node', file('tools/presets/verify-god-preset.mjs').absolutePath
         standardOutput = stdout
         errorOutput = stderr
@@ -467,13 +475,13 @@ def verifyGodPresetArchiveFreshness = {
 tasks.register('verifyServerOnly', Exec) {
     group = 'verification'
     description = 'Inspects the actual remapped JAR metadata, ZIP entries, and bounded class references for the reviewed server-only surface.'
-    dependsOn tasks.named('remapJar')
+    dependsOn tasks.named('jar')
     inputs.file('tools/compat/verify-server-only.mjs')
     inputs.file(deploymentFile)
-    inputs.file(tasks.named('remapJar').get().archiveFile)
+    inputs.file(tasks.named('jar').get().archiveFile)
     doFirst {
         commandLine 'node', file('tools/compat/verify-server-only.mjs').absolutePath,
-                '--jar', tasks.named('remapJar').get().archiveFile.get().asFile.absolutePath
+                '--jar', tasks.named('jar').get().archiveFile.get().asFile.absolutePath
     }
 }
 
@@ -487,7 +495,7 @@ tasks.register('validateApprovedQualification', Exec) {
 
 def packageCompatibilityDocuments = { File output ->
     verifyGodPresetArchiveFreshness.call()
-    exec {
+    executionServices.execOperations.exec {
         commandLine 'node', file('tools/compat/package-status-docs.mjs').absolutePath, output.absolutePath
     }
 }
@@ -505,7 +513,7 @@ tasks.register('assembleCandidate') {
         // Run it before deleting or mutating any candidate output.
         verifyCandidateCompanionArchiveFreshness.call(companionArchive)
         verifyGodPresetArchiveFreshness.call()
-        def jar = tasks.named('remapJar').get().archiveFile.get().asFile
+        def jar = tasks.named('jar').get().archiveFile.get().asFile
         // This copy-boundary invocation remains mandatory if -x skips verifyServerOnly.
         verifyServerOnlyArchive.call(jar)
         def output = layout.buildDirectory.dir('distributions/worldspeaker-candidate').get().asFile
@@ -536,10 +544,10 @@ def verifyApprovedReleaseEvidence = {
     if (!approval.exists()) {
         throw new GradleException('WS-RELEASE-UNQUALIFIED: no approved COMPAT-01 evidence exists; candidate artifacts cannot be assembled as a supported release.')
     }
-    def mod = tasks.named('remapJar').get().archiveFile.get().asFile
+    def mod = tasks.named('jar').get().archiveFile.get().asFile
     def companionArchive = file('companion/worldspeaker-openclaw-channel-0.1.0-dev.1.tgz')
     verifyGodPresetArchiveFreshness.call()
-    exec {
+    executionServices.execOperations.exec {
         commandLine 'node', file('tools/compat/verify-release-evidence.mjs').absolutePath,
             '--record', approval.absolutePath,
             '--manifest', deploymentFile.absolutePath,
@@ -552,7 +560,7 @@ def verifyApprovedReleaseEvidence = {
 tasks.register('verifyReleaseCompatibility') {
     group = 'verification'
     description = 'Fails closed unless an approved, exact-artifact qualification is present.'
-    dependsOn tasks.named('remapJar'), tasks.named('packageCompanion'), tasks.named('validateDeploymentContract'), tasks.named('validateApprovedQualification'), tasks.named('verifyServerOnly')
+    dependsOn tasks.named('jar'), tasks.named('packageCompanion'), tasks.named('validateDeploymentContract'), tasks.named('validateApprovedQualification'), tasks.named('verifyServerOnly')
     doLast {
         verifyApprovedReleaseEvidence.call()
         verifyCandidateBuildEnvironment.call()
@@ -572,7 +580,7 @@ tasks.register('assembleRelease') {
         // and its action, so enforce the same approval check at the release boundary.
         verifyApprovedReleaseEvidence.call()
         verifyCandidateBuildEnvironment.call()
-        def jar = tasks.named('remapJar').get().archiveFile.get().asFile
+        def jar = tasks.named('jar').get().archiveFile.get().asFile
         // This copy-boundary invocation remains mandatory if -x skips verifyServerOnly.
         verifyServerOnlyArchive.call(jar)
         def output = layout.buildDirectory.dir('distributions/worldspeaker-release').get().asFile

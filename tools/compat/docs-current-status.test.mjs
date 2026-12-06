@@ -19,12 +19,17 @@ test('public and packaged compatibility docs point to current QA and reject hist
   const requirements = readFileSync(join(root, 'docs/compatibility.md'), 'utf8');
   const builderReport = readFileSync(join(root, 'docs/r01/build/COMPAT-01.md'), 'utf8');
   const build = readFileSync(join(root, 'build.gradle'), 'utf8');
+  const deployment = JSON.parse(readFileSync(join(root, 'compatibility/deployment.json'), 'utf8'));
 
   assert.match(readme, /\[current QA decision\]\(docs\/r01\/qa\/COMPAT-01\.md\)/);
   assert.match(readme, /historical builder report/);
-  assert.match(requirements, /\[latest QA decision\]\(r01\/qa\/COMPAT-01\.md\)/);
+  assert.match(requirements, /\[previous QA decision\]\(r01\/qa\/COMPAT-01\.md\)/);
   assert.match(requirements, /\[builder report\]\(r01\/build\/COMPAT-01\.md\)/);
-  assert.match(requirements, /Current qualification decision: FAIL/);
+  assert.equal(deployment.qualification.state, 'unqualified');
+  assert.match(requirements, /Current qualification decision: UNQUALIFIED/);
+  assert.ok(requirements.includes(`The Minecraft ${deployment.target.minecraft} port requires`));
+  assert.match(requirements, /old 1\.21\.1 candidate;\s+they are historical evidence, not qualification of this candidate/);
+  assert.doesNotMatch(requirements, /Current qualification decision: FAIL|The current QA decision remains FAIL/);
   assert.match(requirements, /cecd300e85c23df429c426370acbfbb6c3ab8da5b4fe5a0205645d276983c4f2/);
   assert.match(requirements, /e0c3702d472706bee2736c98349e1e181702823ecde1c78924ba605ee63faa23/);
   assert.match(requirements, /Do not use the historical candidate pair for qualification or T3–T6/);
@@ -64,9 +69,17 @@ test('public and packaged compatibility docs point to current QA and reject hist
   assert.match(companionReadme, /operator-player chat/);
   assert.match(companionReadme, /historical candidate pair is stale/);
   assert.match(companionReadme, /runtime behavior remains unverified/);
-  assert.match(companionReadme, /Minecraft `1\.21\.1`, Fabric Loader `0\.20\.1`, Fabric API/);
-  assert.match(companionReadme, /Temurin HotSpot JDK `21\.0\.13\+9-LTS`/);
-  assert.match(companionReadme, /Node `24\.22\.1` and npm `11\.19\.1`/);
+  const normalizedCompanionReadme = companionReadme.replace(/\s+/g, ' ');
+  assert.ok(normalizedCompanionReadme.includes(
+    `Minecraft \`${deployment.target.minecraft}\`, Fabric Loader \`${deployment.runtimeDependencies.fabricLoader}\`, Fabric API \`${deployment.runtimeDependencies.fabricApi}\``),
+  'companion guidance must name the exact manifest Minecraft/Loader/API stack');
+  assert.ok(normalizedCompanionReadme.includes(
+    `${deployment.target.java.distribution} \`${deployment.target.java.runtimeVersion}\``),
+  'companion guidance must name the pinned Java distribution and runtime');
+  assert.ok(normalizedCompanionReadme.includes(
+    `Node \`${deployment.openclaw.node}\` and npm \`${deployment.openclaw.npm}\``),
+  'companion guidance must name the pinned Node/npm pair');
+  assert.doesNotMatch(companionReadme, /The current QA decision remains FAIL/);
 
   assert.match(builderReport, /historical builder artifacts only/);
   assert.match(builderReport, /\| `worldspeaker-0\.1\.0-dev\.1\.jar` \| 46,006 \| `cecd300e85c23df429c426370acbfbb6c3ab8da5b4fe5a0205645d276983c4f2` \|/);
@@ -88,7 +101,9 @@ test('public and packaged compatibility docs point to current QA and reject hist
     const packagedRequirements = readFileSync(join(packageDirectory, 'compatibility.md'), 'utf8');
     const packagedBuilder = readFileSync(join(packageDirectory, 'COMPAT-01.md'), 'utf8');
     const packagedPlayerGuide = readFileSync(join(packageDirectory, 'player-compatibility.md'), 'utf8');
-    assert.match(packagedRequirements, /\[latest QA decision\]\(QA-STATUS\.md\)/);
+    assert.match(packagedRequirements, /\[previous QA decision\]\(QA-STATUS\.md\)/);
+    assert.match(packagedRequirements, /Current qualification decision: UNQUALIFIED/);
+    assert.match(packagedRequirements, /old 1\.21\.1 candidate;\s+they are historical evidence, not qualification of this candidate/);
     assert.match(packagedRequirements, /\[builder report\]\(COMPAT-01\.md\)/);
     assert.match(packagedRequirements, /\[deployment manifest\]\(deployment\.json\)/);
     assert.match(packagedRequirements, /\[startup bundle schema\]\(startup-config-v1\.schema\.json\)/);

@@ -18,12 +18,12 @@
       "required": ["selection", "minecraft", "loader", "serverOnly", "java"],
       "properties": {
         "selection": { "const": "selected" },
-        "minecraft": { "const": "1.21.1" }, "loader": { "const": "fabric" }, "serverOnly": { "const": true },
+        "minecraft": { "const": "26.3" }, "loader": { "const": "fabric" }, "serverOnly": { "const": true },
         "java": {
           "type": "object", "additionalProperties": false,
           "required": ["major", "vendor", "runtimeVersion", "distribution", "platform"],
           "properties": {
-            "major": { "const": 21 }, "vendor": { "type": "string", "minLength": 1 },
+            "major": { "const": 25 }, "vendor": { "type": "string", "minLength": 1 },
             "runtimeVersion": { "type": "string", "minLength": 1 }, "distribution": { "type": "string", "minLength": 1 }, "platform": { "type": "string", "minLength": 1 }
           }
         }
@@ -49,8 +49,8 @@
       }
     },
     "buildDependencies": {
-      "type": "object", "additionalProperties": false, "required": ["gradle", "fabricLoom", "yarnMappings", "yarnClassifier", "javaTestBom"],
-      "properties": { "gradle": { "type": "string" }, "fabricLoom": { "type": "string" }, "yarnMappings": { "type": "string" }, "yarnClassifier": { "const": "v2" }, "javaTestBom": { "type": "string" } }
+      "type": "object", "additionalProperties": false, "required": ["gradle", "fabricLoom", "minecraftNamespace", "javaTestBom"],
+      "properties": { "gradle": { "type": "string" }, "fabricLoom": { "type": "string" }, "minecraftNamespace": { "const": "official" }, "javaTestBom": { "type": "string" } }
     },
     "openclaw": {
       "type": "object", "additionalProperties": false, "required": ["package", "version", "node", "nodeRange", "npm", "pluginApiStability"],

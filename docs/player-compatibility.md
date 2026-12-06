@@ -1,18 +1,34 @@
 # Player compatibility
 
+**Product target:** Minecraft Java Edition **26.3**, verified as the latest stable
+release on 2026-12-05 in [Mojang's version manifest](https://launchermeta.mojang.com/mc/game/version_manifest_v2.json).
+The current candidate is unqualified. The previous 1.21.1 candidate and its FAIL
+qualification evidence are historical; they do not establish 26.3 compatibility.
+
 ## Worldspeaker does not need to be installed on your client
 
-For the selected Minecraft Java **1.21.1** candidate, use the ordinary,
+For the current Minecraft Java **26.3** candidate, use the ordinary,
 unmodified Minecraft client. You do not install Worldspeaker, Fabric Loader, or
 Fabric API on your client. Worldspeaker does not request a resource pack or add
 custom rendering or a Worldspeaker Minecraft packet extension.
 
 The exact Fabric Loader/API, Java, and OpenClaw companion versions listed in the
 [server requirements](compatibility.md) apply to the dedicated server and its
-operator, not to your client. The selected stack is still **unqualified**; these
-instructions do not claim that a supported release or a successful client join
-has been demonstrated. See the [latest qualification QA decision](r01/qa/COMPAT-01.md)
-for current evidence and blockers.
+operator, not to your client. The selected stack is still **unqualified**.
+In an authorized development smoke on 2026-12-05, an authenticated vanilla 26.3
+client joined an online-mode server. A `/worldspeaker ask` received an actual
+LAN-provider answer at 26.7 seconds; a natural follow-up recalled that answer
+at 26.9 seconds. Both prompts used `/no_think` and requested brief answers.
+An earlier ordinary request timed out with a safe notice, and its late result
+was not displayed. These individual observations are not general latency or
+conversation qualification.
+
+The smoke depends on an **experimental repaired OpenClaw build**, not stock
+OpenClaw. Formal pinned-Linux qualification and host privacy isolation remain
+unverified; persona use remains **INACTIVE / BLOCKED**, and both abilities remain
+unavailable. The [latest qualification QA decision](r01/qa/COMPAT-01.md) records
+FAIL for the historical 1.21.1 candidate; the current 26.3 candidate still
+requires fresh artifact-bound qualification evidence.
 
 ## Optional God preset data (server-side example only)
 
@@ -375,8 +391,9 @@ untrusted client package to work around a server's policy.
 
 ## Current status
 
-The Minecraft 1.21.1/Fabric candidate is **selected and unqualified**, not a
+The Minecraft 26.3/Fabric candidate is **selected and unqualified**, not a
 supported release. Offline code and package checks cannot prove an unmodified
 client can join, see a reply, or receive a useful provider-backed answer. The
-[latest COMPAT-01 QA decision](r01/qa/COMPAT-01.md) remains FAIL for
-qualification; this page is player guidance, not qualification evidence.
+[latest COMPAT-01 QA decision](r01/qa/COMPAT-01.md) records FAIL for the historical
+1.21.1 candidate; it does not qualify the 26.3 port. The current qualification
+decision is **UNQUALIFIED**. This page is player guidance, not qualification evidence.

@@ -6,11 +6,11 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.command.CommandOutput;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
+import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.worldspeaker.bootstrap.AskCommand;
@@ -105,16 +105,16 @@ public final class WorldspeakerServer implements ModInitializer {
     }
 
     /** Checked compatibility wrapper; all admission still runs through the shared ingress and policy. */
-    public static boolean submit(ServerPlayerEntity player, String text, long capturedAtNanos) {
+    public static boolean submit(ServerPlayer player, String text, long capturedAtNanos) {
         if (player == null) return false;
-        ServerCommandSource source = player.getCommandSource();
+        CommandSourceStack source = player.createCommandSourceStack();
         InteractionIngress.Captured captured = new InteractionIngress.Captured(
                 UUID.randomUUID(), capturedAtNanos, InteractionIngress.Origin.COMMAND);
         return InteractionIngress.execute(captured, source, "worldspeaker ask", InteractionIngress.Route.ASK,
                 text, new ServerCommandPort(source)) == 1;
     }
 
-    public static AskCommand.Access<ServerCommandSource> commandAccess() {
+    public static AskCommand.Access<CommandSourceStack> commandAccess() {
         return new AskCommand.Access<>() {
             @Override
             public InteractionIngress.Captured capture() {
@@ -130,7 +130,7 @@ public final class WorldspeakerServer implements ModInitializer {
             }
 
             @Override
-            public int execute(ServerCommandSource source, String input, InteractionIngress.Route route,
+            public int execute(CommandSourceStack source, String input, InteractionIngress.Route route,
                                String text, InteractionIngress.Captured captured) {
                 return InteractionIngress.execute(captured, source, input, route, text, new ServerCommandPort(source));
             }
@@ -143,7 +143,7 @@ public final class WorldspeakerServer implements ModInitializer {
             @Override public long wallTimeMillis() { return System.currentTimeMillis(); }
 
             @Override
-            public InteractionIngress.Captured capture(net.minecraft.network.message.SignedMessage message,
+            public InteractionIngress.Captured capture(net.minecraft.network.chat.PlayerChatMessage message,
                                                         InteractionIngress.Origin origin) {
                 long handlerEnteredAtNanos = System.nanoTime();
                 InvocationCapture packetCapture = (Object) message instanceof PacketCaptureAccess carrier
@@ -171,10 +171,10 @@ public final class WorldspeakerServer implements ModInitializer {
             }
 
             @Override
-            public Object currentServer(Object epoch, ServerPlayerEntity sender) {
+            public Object currentServer(Object epoch, ServerPlayer sender) {
                 ServerServices services = currentNaturalServices(epoch);
                 if (services == null || sender == null) return null;
-                MinecraftServer server = sender.getServer();
+                MinecraftServer server = sender.level().getServer();
                 return server != null && services.ownsServer(server) && currentNaturalServices(epoch) == services
                         ? server : null;
             }
@@ -187,7 +187,7 @@ public final class WorldspeakerServer implements ModInitializer {
 
             @Override
             public InteractionIngress.SourceFacts resolveSender(Object epoch, Object server,
-                                                                 ServerPlayerEntity sender) {
+                                                                 ServerPlayer sender) {
                 ServerServices services = currentNaturalServices(epoch);
                 if (services == null || !(server instanceof MinecraftServer currentServer) ||
                         !services.ownsServer(currentServer)) return InteractionIngress.SourceFacts.nonPlayer();
@@ -199,7 +199,7 @@ public final class WorldspeakerServer implements ModInitializer {
                 ServerServices services = currentNaturalServices(epoch);
                 if (services == null || !(server instanceof MinecraftServer currentServer) ||
                         !services.ownsServer(currentServer)) return null;
-                var players = currentServer.getPlayerManager().getPlayerList();
+                var players = currentServer.getPlayerList().getPlayers();
                 if (players == null) return null;
                 return new NaturalAddressListener.PlayerRoster() {
                     @Override public int size() { return players.size(); }
@@ -207,17 +207,17 @@ public final class WorldspeakerServer implements ModInitializer {
                     @Override
                     public NaturalAddressListener.PlayerIdentity playerAt(int index) {
                         if (currentNaturalServices(epoch) != services) return null;
-                        ServerPlayerEntity player = players.get(index);
+                        ServerPlayer player = players.get(index);
                         if (player == null) return null;
                         var profile = player.getGameProfile();
                         return profile == null ? null :
-                                new NaturalAddressListener.PlayerIdentity(player.getUuid(), profile.getName());
+                                new NaturalAddressListener.PlayerIdentity(player.getUUID(), profile.name());
                     }
                 };
             }
 
             @Override
-            public InteractionIngress.Port<ServerPlayerEntity> ingress(Object epoch, Object server) {
+            public InteractionIngress.Port<ServerPlayer> ingress(Object epoch, Object server) {
                 ServerServices services = currentNaturalServices(epoch);
                 if (services == null || !(server instanceof MinecraftServer currentServer) ||
                         !services.ownsServer(currentServer)) return null;
@@ -281,9 +281,9 @@ public final class WorldspeakerServer implements ModInitializer {
             }
 
             @Override
-            public MinecraftServer currentServer(Object epoch, ServerPlayerEntity player) {
+            public MinecraftServer currentServer(Object epoch, ServerPlayer player) {
                 if (!(epoch instanceof ServerServices services) || !isCurrentEpoch(epoch) || player == null) return null;
-                MinecraftServer server = player.getServer();
+                MinecraftServer server = player.level().getServer();
                 return server != null && services.ownsServer(server) && isCurrentEpoch(epoch) ? server : null;
             }
 
@@ -303,30 +303,30 @@ public final class WorldspeakerServer implements ModInitializer {
 
     public static boolean isOnlineOrLocalDev(MinecraftServer server) {
         if (server == null) return false;
-        if (server.isOnlineMode()) return true;
+        if (server.usesAuthentication()) return true;
         return CompatibilityGate.isLocalDevelopmentOverrideActive();
     }
 
     /** Natural chat is authenticated from the live player object, never from decoration or text. */
     private static InteractionIngress.SourceFacts resolveNaturalSender(MinecraftServer server,
-                                                                        ServerPlayerEntity player) {
-        if (server == null || player == null || !isOnlineOrLocalDev(server) || player.getServer() != server) {
+                                                                        ServerPlayer player) {
+        if (server == null || player == null || !isOnlineOrLocalDev(server) || player.level().getServer() != server) {
             return InteractionIngress.SourceFacts.nonPlayer();
         }
-        UUID playerId = player.getUuid();
+        UUID playerId = player.getUUID();
         var profile = player.getGameProfile();
-        if (playerId == null || profile == null || !playerId.equals(profile.getId()) ||
-                server.getPlayerManager().getPlayer(playerId) != player) {
+        if (playerId == null || profile == null || !playerId.equals(profile.id()) ||
+                server.getPlayerList().getPlayer(playerId) != player) {
             return InteractionIngress.SourceFacts.nonPlayer();
         }
-        var connection = player.networkHandler;
-        if (connection == null || connection.player != player || !connection.isConnectionOpen()) {
+        var connection = player.connection;
+        if (connection == null || connection.player != player || !connection.isAcceptingMessages()) {
             return InteractionIngress.SourceFacts.nonPlayer();
         }
-        var world = player.getWorld();
+        var world = player.level();
         if (world == null) return InteractionIngress.SourceFacts.nonPlayer();
-        return new InteractionIngress.SourceFacts(true, true, true, playerId, profile.getName(),
-                world.getRegistryKey().getValue().toString(), player, connection);
+        return new InteractionIngress.SourceFacts(true, true, true, playerId, profile.name(),
+                world.dimension().identifier().toString(), player, connection);
     }
 
     public static boolean integrationReady() {
@@ -436,7 +436,7 @@ public final class WorldspeakerServer implements ModInitializer {
     }
 
     /** Resolve a player only when the retained original output still identifies the effective entity as issuer. */
-    static InteractionIngress.SourceFacts resolveCommandSource(ServerCommandSource source, String input) {
+    static InteractionIngress.SourceFacts resolveCommandSource(CommandSourceStack source, String input) {
         if (source == null || !InteractionIngress.isDirectCommandInput(input)) {
             return InteractionIngress.SourceFacts.nonPlayer();
         }
@@ -444,9 +444,19 @@ public final class WorldspeakerServer implements ModInitializer {
         if (!(source instanceof ServerCommandSourceOutputAccessor outputAccessor)) {
             return InteractionIngress.SourceFacts.nonPlayer();
         }
-        CommandOutput commandOutput = outputAccessor.worldspeaker$getCommandOutput();
-        if (!(commandOutput instanceof ServerPlayerEntity player) ||
-                !CommandSourceOutputProvenance.outputIsCurrentEntity(commandOutput, source.getEntity())) {
+        CommandSource commandOutput = outputAccessor.worldspeaker$getCommandOutput();
+        // 26.3 retains a separate per-player CommandSource, not the player entity itself.
+        // Identify the issuer from the packet-owned connection before consulting effective entity state.
+        InvocationCapture receipt = InvocationCaptureContext.current();
+        if (receipt == null || receipt.source() == InvocationCapture.Source.SIGNED_CHAT ||
+                !(receipt.originalConnection() instanceof net.minecraft.server.network.ServerGamePacketListenerImpl issuerConnection) ||
+                !((Object) issuerConnection instanceof org.worldspeaker.bootstrap.ServerConnectionGeneration generation) ||
+                !receipt.belongsTo(issuerConnection, generation.worldspeaker$connectionGeneration())) {
+            return InteractionIngress.SourceFacts.nonPlayer();
+        }
+        ServerPlayer player = issuerConnection.player;
+        if (player == null || commandOutput != player.commandSource() ||
+                !CommandSourceOutputProvenance.outputIsCurrentEntity(player, source.getEntity())) {
             return InteractionIngress.SourceFacts.nonPlayer();
         }
 
@@ -455,18 +465,18 @@ public final class WorldspeakerServer implements ModInitializer {
 
         // Syntax is not provenance: function lines are freshly parsed with direct-looking input while
         // vanilla retains the original CommandOutput across execute-as entity substitution.
-        if (source.getPlayer() != player || source.getWorld() != player.getWorld()) {
+        if (source.getPlayer() != player || source.getLevel() != player.level()) {
             return InteractionIngress.SourceFacts.nonPlayer();
         }
 
-        var connection = player.networkHandler;
+        var connection = player.connection;
         boolean onlineMode = isOnlineOrLocalDev(server);
         boolean currentConnection = connection != null && connection.player == player &&
-                connection.isConnectionOpen() && player.getServer() == server &&
-                server.getPlayerManager().getPlayer(player.getUuid()) == player;
+                connection.isAcceptingMessages() && player.level().getServer() == server &&
+                server.getPlayerList().getPlayer(player.getUUID()) == player;
         return new InteractionIngress.SourceFacts(true, onlineMode, currentConnection,
-                player.getUuid(), player.getGameProfile().getName(),
-                player.getWorld().getRegistryKey().getValue().toString(), player, connection);
+                player.getUUID(), player.getGameProfile().name(),
+                player.level().dimension().identifier().toString(), player, connection);
     }
 
     static void activateServices(ServerServices services) {
@@ -659,22 +669,22 @@ public final class WorldspeakerServer implements ModInitializer {
         };
     }
 
-    private static final class ServerCommandPort implements InteractionIngress.Port<ServerCommandSource> {
+    private static final class ServerCommandPort implements InteractionIngress.Port<CommandSourceStack> {
         private final MinecraftServer server;
         private final ServerServices services;
 
-        private ServerCommandPort(ServerCommandSource source) {
+        private ServerCommandPort(CommandSourceStack source) {
             this.server = source.getServer();
             this.services = servicesFor(server);
         }
 
         @Override
-        public InteractionIngress.SourceFacts resolve(ServerCommandSource source) {
+        public InteractionIngress.SourceFacts resolve(CommandSourceStack source) {
             return InteractionIngress.SourceFacts.nonPlayer();
         }
 
         @Override
-        public InteractionIngress.SourceFacts resolve(ServerCommandSource source, String input) {
+        public InteractionIngress.SourceFacts resolve(CommandSourceStack source, String input) {
             return resolveCommandSource(source, input);
         }
 
@@ -705,7 +715,7 @@ public final class WorldspeakerServer implements ModInitializer {
                                                   InteractionIngress.Invocation invocation) {
             if (!serviceActive() || services.conversation() == null) return InteractionIngress.Outcome.UNAVAILABLE;
             SmokeConversation.SubmitOutcome result = services.conversation().submit(
-                    (ServerPlayerEntity) source.player(), text, invocation);
+                    (ServerPlayer) source.player(), text, invocation);
             return InteractionIngress.Outcome.valueOf(result.name());
         }
 
@@ -762,13 +772,13 @@ public final class WorldspeakerServer implements ModInitializer {
         public org.worldspeaker.bootstrap.FirstReplyScheduler.PublicationResult submitPlayer(
                 InteractionIngress.SourceFacts source, String message, boolean characterMessage, String characterDisplayName,
                 CharacterChatStyle characterChatStyle) {
-            if (source == null || source.playerId() == null || !(source.player() instanceof ServerPlayerEntity player) ||
-                    source.connection() == null || player.networkHandler == null || player.getUuid() == null ||
-                    !player.getUuid().equals(source.playerId()) || player.networkHandler != source.connection() ||
-                    player.networkHandler.player != player ||
-                    !player.networkHandler.isConnectionOpen() || player.getServer() != server || server == null ||
+            if (source == null || source.playerId() == null || !(source.player() instanceof ServerPlayer player) ||
+                    source.connection() == null || player.connection == null || player.getUUID() == null ||
+                    !player.getUUID().equals(source.playerId()) || player.connection != source.connection() ||
+                    player.connection.player != player ||
+                    !player.connection.isAcceptingMessages() || player.level().getServer() != server || server == null ||
                     !isOnlineOrLocalDev(server) ||
-                    server.getPlayerManager().getPlayer(source.playerId()) != player) {
+                    server.getPlayerList().getPlayer(source.playerId()) != player) {
                 return org.worldspeaker.bootstrap.FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT;
             }
             String rendered = characterMessage
@@ -804,9 +814,9 @@ public final class WorldspeakerServer implements ModInitializer {
         }
 
         @Override
-        public boolean publishSource(ServerCommandSource source, String message) {
+        public boolean publishSource(CommandSourceStack source, String message) {
             try {
-                source.sendError(Text.literal(message));
+                source.sendFailure(Component.literal(message));
                 return true;
             } catch (RuntimeException failure) {
                 return false;
@@ -815,14 +825,14 @@ public final class WorldspeakerServer implements ModInitializer {
 
         @Override
         public org.worldspeaker.bootstrap.FirstReplyScheduler.PublicationResult submitSource(
-                ServerCommandSource source, String message) {
+                CommandSourceStack source, String message) {
             return publishSource(source, message)
                     ? org.worldspeaker.bootstrap.FirstReplyScheduler.PublicationResult.SUBMITTED
                     : org.worldspeaker.bootstrap.FirstReplyScheduler.PublicationResult.UNKNOWN;
         }
     }
 
-    private static final class NaturalIngressPort implements InteractionIngress.Port<ServerPlayerEntity> {
+    private static final class NaturalIngressPort implements InteractionIngress.Port<ServerPlayer> {
         private final ServerServices services;
         private final MinecraftServer server;
 
@@ -831,11 +841,11 @@ public final class WorldspeakerServer implements ModInitializer {
             this.server = server;
         }
 
-        @Override public InteractionIngress.SourceFacts resolve(ServerPlayerEntity source) {
+        @Override public InteractionIngress.SourceFacts resolve(ServerPlayer source) {
             return serviceActive() ? resolveNaturalSender(server, source) : InteractionIngress.SourceFacts.nonPlayer();
         }
 
-        @Override public InteractionIngress.SourceFacts resolve(ServerPlayerEntity source, String input) {
+        @Override public InteractionIngress.SourceFacts resolve(ServerPlayer source, String input) {
             return resolve(source);
         }
 
@@ -862,7 +872,7 @@ public final class WorldspeakerServer implements ModInitializer {
                                                    InteractionIngress.Invocation invocation) {
             if (!serviceActive() || services.conversation() == null) return InteractionIngress.Outcome.UNAVAILABLE;
             return InteractionIngress.Outcome.valueOf(services.conversation().submit(
-                    (ServerPlayerEntity) source.player(), text, invocation).name());
+                    (ServerPlayer) source.player(), text, invocation).name());
         }
 
         @Override
@@ -913,12 +923,12 @@ public final class WorldspeakerServer implements ModInitializer {
                 InteractionIngress.SourceFacts source, String message, boolean characterMessage, String characterDisplayName,
                 CharacterChatStyle characterChatStyle) {
             if (!serviceActive() || source == null || source.playerId() == null ||
-                    !(source.player() instanceof ServerPlayerEntity player) || source.connection() == null) {
+                    !(source.player() instanceof ServerPlayer player) || source.connection() == null) {
                 return org.worldspeaker.bootstrap.FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT;
             }
-            if (!source.playerId().equals(player.getUuid()) || player.getServer() != server ||
-                    player.networkHandler == null || player.networkHandler != source.connection() || player.networkHandler.player != player ||
-                    !player.networkHandler.isConnectionOpen() || server.getPlayerManager().getPlayer(source.playerId()) != player) {
+            if (!source.playerId().equals(player.getUUID()) || player.level().getServer() != server ||
+                    player.connection == null || player.connection != source.connection() || player.connection.player != player ||
+                    !player.connection.isAcceptingMessages() || server.getPlayerList().getPlayer(source.playerId()) != player) {
                 return org.worldspeaker.bootstrap.FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT;
             }
             String rendered = characterMessage
@@ -952,7 +962,7 @@ public final class WorldspeakerServer implements ModInitializer {
         }
 
         /** Natural chat never uses a command-source or operator-broadcast fallback. */
-        @Override public boolean publishSource(ServerPlayerEntity source, String message) { return false; }
+        @Override public boolean publishSource(ServerPlayer source, String message) { return false; }
     }
 
     private static void logInfo(ServerServices services, String message) {

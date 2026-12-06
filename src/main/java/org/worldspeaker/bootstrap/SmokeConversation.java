@@ -3,10 +3,10 @@ package org.worldspeaker.bootstrap;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonElement;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.network.ServerPlayNetworkHandler;
-import net.minecraft.server.world.ServerChunkManager;
+import net.minecraft.server.level.ServerChunkCache;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.worldspeaker.compat.CompanionConfig;
 import org.worldspeaker.compat.CharacterChatStyle;
 import org.worldspeaker.compat.AttentionPolicy;
@@ -200,7 +200,7 @@ public final class SmokeConversation implements AutoCloseable {
     public FirstReplyScheduler firstReplyScheduler() { return firstReplyScheduler; }
 
     /** Common admission boundary. Identity, current connection, world, and the grant are rechecked here. */
-    public SubmitOutcome submit(ServerPlayerEntity player, String text, InteractionIngress.Invocation invocation) {
+    public SubmitOutcome submit(ServerPlayer player, String text, InteractionIngress.Invocation invocation) {
         return submit(gamePort.sourceFacts(player), text, invocation);
     }
 
@@ -496,7 +496,7 @@ public final class SmokeConversation implements AutoCloseable {
             throw new IllegalStateException("ability request owner is not the active server service");
         }
         ThreadBoundary.assertServerThread(services.threadBoundaryToken());
-        if (server == null || !server.isOnThread()) {
+        if (server == null || !server.isSameThread()) {
             throw new IllegalStateException("ability facts require the active Minecraft server thread");
         }
     }
@@ -631,7 +631,7 @@ public final class SmokeConversation implements AutoCloseable {
         ThreadBoundary.assertServerThread();
         followupWindow.invalidate(playerId);
         if (freshnessPipeline == null || playerId == null || !freshness.isScoped(playerId)) return;
-        ServerPlayerEntity player = server == null ? null : server.getPlayerManager().getPlayer(playerId);
+        ServerPlayer player = server == null ? null : server.getPlayerList().getPlayer(playerId);
         PlayerFreshness.Observation current = player == null ? null : observePlayer(player);
         applyLifecycleContext(TrustedLifecycleContext.callback(TrustedLifecycleContext.Cause.CONTEXT_CHANGED,
                 playerId, List.of(lifecycleChange(TrustedLifecycleContext.Cause.CONTEXT_CHANGED, playerId,
@@ -639,56 +639,56 @@ public final class SmokeConversation implements AutoCloseable {
                 firstReplyScheduler.monotonicNanos(), firstReplyScheduler.wallTimeMillis()));
     }
 
-    public void onPlayerJoined(ServerPlayerEntity player, long capturedAtNanos, long occurredAtUnixMillis) {
+    public void onPlayerJoined(ServerPlayer player, long capturedAtNanos, long occurredAtUnixMillis) {
         ThreadBoundary.assertServerThread();
         if (stopped || player == null || server == null) return;
-        UUID playerId = player.getUuid();
+        UUID playerId = player.getUUID();
         PlayerFreshness.Observation observation = observePlayer(player);
         applyLifecycleContext(callbackContext(TrustedLifecycleContext.Cause.PLAYER_JOINED, playerId,
-                observation, player, player, player.networkHandler, AttentionEvent.EventKind.JOINED,
+                observation, player, player, player.connection, AttentionEvent.EventKind.JOINED,
                 observation == null ? null : observation.dimension(), AttentionEvent.Details.empty(),
                 capturedAtNanos, occurredAtUnixMillis));
     }
 
-    public void onPlayerDimensionChanged(ServerPlayerEntity player, ServerWorld origin, ServerWorld destination,
+    public void onPlayerDimensionChanged(ServerPlayer player, ServerLevel origin, ServerLevel destination,
                                          long capturedAtNanos, long occurredAtUnixMillis) {
         ThreadBoundary.assertServerThread();
         if (stopped || player == null || server == null) return;
-        UUID playerId = player.getUuid();
+        UUID playerId = player.getUUID();
         PlayerFreshness.Observation observation = observePlayer(player);
-        String originDimension = origin == null ? null : origin.getRegistryKey().getValue().toString();
+        String originDimension = origin == null ? null : origin.dimension().identifier().toString();
         applyLifecycleContext(callbackContext(TrustedLifecycleContext.Cause.DIMENSION_CHANGED, playerId,
-                observation, player, player, player.networkHandler, AttentionEvent.EventKind.DIMENSION_CHANGED,
+                observation, player, player, player.connection, AttentionEvent.EventKind.DIMENSION_CHANGED,
                 observation == null ? null : observation.dimension(),
                 originDimension == null ? null : AttentionEvent.Details.dimension(originDimension),
                 capturedAtNanos, occurredAtUnixMillis));
     }
 
-    public void onPlayerDied(ServerPlayerEntity player, long capturedAtNanos, long occurredAtUnixMillis) {
+    public void onPlayerDied(ServerPlayer player, long capturedAtNanos, long occurredAtUnixMillis) {
         ThreadBoundary.assertServerThread();
         if (stopped || player == null || server == null) return;
-        UUID playerId = player.getUuid();
+        UUID playerId = player.getUUID();
         PlayerFreshness.Observation observation = observePlayer(player);
         applyLifecycleContext(callbackContext(TrustedLifecycleContext.Cause.DEATH, playerId,
-                observation, player, player, player.networkHandler, AttentionEvent.EventKind.DIED,
+                observation, player, player, player.connection, AttentionEvent.EventKind.DIED,
                 observation == null ? null : observation.dimension(), AttentionEvent.Details.empty(),
                 capturedAtNanos, occurredAtUnixMillis));
     }
 
-    public void onPlayerRespawned(ServerPlayerEntity oldPlayer, ServerPlayerEntity newPlayer, boolean copiedAlive,
+    public void onPlayerRespawned(ServerPlayer oldPlayer, ServerPlayer newPlayer, boolean copiedAlive,
                                   long capturedAtNanos, long occurredAtUnixMillis) {
         ThreadBoundary.assertServerThread();
         if (stopped || newPlayer == null || server == null) return;
-        UUID newId = newPlayer.getUuid();
-        UUID oldId = oldPlayer == null ? newId : oldPlayer.getUuid();
+        UUID newId = newPlayer.getUUID();
+        UUID oldId = oldPlayer == null ? newId : oldPlayer.getUUID();
         PlayerFreshness.Observation observation = observePlayer(newPlayer);
         List<ConversationFreshnessPipeline.LifecycleChange> changes = new ArrayList<>(2);
         if (!oldId.equals(newId)) {
             changes.add(lifecycleChange(TrustedLifecycleContext.Cause.ENTITY_REPLACED, oldId, null,
-                    oldPlayer, oldPlayer == null ? null : oldPlayer.networkHandler));
+                    oldPlayer, oldPlayer == null ? null : oldPlayer.connection));
         }
         changes.add(lifecycleChange(TrustedLifecycleContext.Cause.RESPAWN, newId, observation,
-                newPlayer, newPlayer.networkHandler));
+                newPlayer, newPlayer.connection));
         applyLifecycleContext(TrustedLifecycleContext.callback(TrustedLifecycleContext.Cause.RESPAWN,
                 newId, changes, newPlayer, observation == null ? null : observation.dimension(),
                 observation == null ? null : AttentionEvent.EventKind.RESPAWNED,
@@ -798,12 +798,12 @@ public final class SmokeConversation implements AutoCloseable {
                 subject == null || playerId == null || kind == null || dimension == null || details == null) return;
         attention.capture(playerId, kind.subscription(), capturedAtNanos, () -> {
             String playerName;
-            if (subject instanceof ServerPlayerEntity player) {
+            if (subject instanceof ServerPlayer player) {
                 var profile = player.getGameProfile();
-                if (profile == null || !playerId.equals(profile.getId())) {
+                if (profile == null || !playerId.equals(profile.id())) {
                     throw new IllegalArgumentException("attention subject unavailable");
                 }
-                playerName = profile.getName();
+                playerName = profile.name();
             } else {
                 PlayerView view = gamePort.inspect(subject);
                 if (view == null || !playerId.equals(view.playerId())) {
@@ -892,23 +892,23 @@ public final class SmokeConversation implements AutoCloseable {
 
     private FollowupWindow.Context currentFollowupContext(InteractionIngress.SourceFacts source) {
         if (source == null || !source.authenticatedPlayer() || server == null || config == null || gate == null ||
-                !WorldspeakerServer.isOnlineOrLocalDev(server) || !(source.player() instanceof ServerPlayerEntity player) ||
-                source.playerId() == null || !source.playerId().equals(player.getUuid()) || player.getServer() != server ||
-                server.getPlayerManager().getPlayer(source.playerId()) != player) return null;
-        ServerPlayNetworkHandler connection = player.networkHandler;
+                !WorldspeakerServer.isOnlineOrLocalDev(server) || !(source.player() instanceof ServerPlayer player) ||
+                source.playerId() == null || !source.playerId().equals(player.getUUID()) || player.level().getServer() != server ||
+                server.getPlayerList().getPlayer(source.playerId()) != player) return null;
+        ServerGamePacketListenerImpl connection = player.connection;
         if (connection == null || connection != source.connection() || connection.player != player ||
-                !connection.isConnectionOpen()) return null;
+                !connection.isAcceptingMessages()) return null;
         var profile = player.getGameProfile();
-        var world = player.getWorld();
-        if (profile == null || !source.playerId().equals(profile.getId()) || world == null) return null;
-        String worldId = world.getRegistryKey().getValue().toString();
+        var world = player.level();
+        if (profile == null || !source.playerId().equals(profile.id()) || world == null) return null;
+        String worldId = world.dimension().identifier().toString();
         if (!worldId.equals(source.worldId())) return null;
         var binding = config.binding();
         if (binding == null || !binding.isComplete()) return null;
         GateSnapshot snapshot = gate.snapshot();
         return new FollowupWindow.Context(source.playerId(), server, player, connection,
                 binding.serverId(), binding.worldId(), binding.characterId(), binding.agentId(),
-                world.getRegistryKey().getValue().toString(), serviceEpoch, serviceGeneration, snapshot.generation());
+                world.dimension().identifier().toString(), serviceEpoch, serviceGeneration, snapshot.generation());
     }
 
     private void observeGateGeneration() {
@@ -1142,7 +1142,7 @@ public final class SmokeConversation implements AutoCloseable {
             long capturedAtNanos = clock.getAsLong();
             long occurredAtUnixMillis = firstReplyScheduler.wallTimeMillis();
             if (attention != null) attention.expireOne(playerId, capturedAtNanos);
-            ServerPlayerEntity player = server.getPlayerManager().getPlayer(playerId);
+            ServerPlayer player = server.getPlayerList().getPlayer(playerId);
             if (player == null) {
                 applyLifecycleContext(TrustedLifecycleContext.sample(
                         TrustedLifecycleContext.Cause.SNAPSHOT_UNAVAILABLE, playerId, null, null,
@@ -1151,7 +1151,7 @@ public final class SmokeConversation implements AutoCloseable {
                 continue;
             }
             PlayerFreshness.Observation observation = observePlayer(player);
-            if (observation == null || !playerId.equals(player.getUuid())) {
+            if (observation == null || !playerId.equals(player.getUUID())) {
                 applyLifecycleContext(TrustedLifecycleContext.sample(
                         TrustedLifecycleContext.Cause.SNAPSHOT_UNAVAILABLE, playerId, null, player,
                         null, null, null, capturedAtNanos, occurredAtUnixMillis));
@@ -1964,7 +1964,7 @@ public final class SmokeConversation implements AutoCloseable {
                                           String answerMessageId) {
         FollowupWindow.Candidate candidate = request.openingCandidate;
         if (candidate == null) return;
-        InteractionIngress.SourceFacts source = player instanceof ServerPlayerEntity serverPlayer
+        InteractionIngress.SourceFacts source = player instanceof ServerPlayer serverPlayer
                 ? currentSourceFacts(serverPlayer) : gamePort.sourceFacts(player);
         if (source == null || config == null ||
                 !config.interactionPolicy().allows(request.playerId, InteractionPolicy.CONVERSE_PERMISSION)) {
@@ -1977,32 +1977,32 @@ public final class SmokeConversation implements AutoCloseable {
         }
     }
 
-    private InteractionIngress.SourceFacts currentSourceFacts(ServerPlayerEntity player) {
-        if (player == null || player.getServer() != server || !WorldspeakerServer.isOnlineOrLocalDev(server) || player.networkHandler == null ||
-                player.networkHandler.player != player || !player.networkHandler.isConnectionOpen() ||
-                server.getPlayerManager().getPlayer(player.getUuid()) != player) return null;
+    private InteractionIngress.SourceFacts currentSourceFacts(ServerPlayer player) {
+        if (player == null || player.level().getServer() != server || !WorldspeakerServer.isOnlineOrLocalDev(server) || player.connection == null ||
+                player.connection.player != player || !player.connection.isAcceptingMessages() ||
+                server.getPlayerList().getPlayer(player.getUUID()) != player) return null;
         var profile = player.getGameProfile();
-        var world = player.getWorld();
-        if (profile == null || world == null || !player.getUuid().equals(profile.getId())) return null;
-        return new InteractionIngress.SourceFacts(true, true, true, player.getUuid(), profile.getName(),
-                world.getRegistryKey().getValue().toString(), player, player.networkHandler);
+        var world = player.level();
+        if (profile == null || world == null || !player.getUUID().equals(profile.id())) return null;
+        return new InteractionIngress.SourceFacts(true, true, true, player.getUUID(), profile.name(),
+                world.dimension().identifier().toString(), player, player.connection);
     }
 
     /** Called by Fabric's play disconnect event on the server thread. */
-    public void onPlayerDisconnected(ServerPlayNetworkHandler connection) {
+    public void onPlayerDisconnected(ServerGamePacketListenerImpl connection) {
         onPlayerDisconnected(connection, firstReplyScheduler.monotonicNanos(), firstReplyScheduler.wallTimeMillis());
     }
 
-    public void onPlayerDisconnected(ServerPlayNetworkHandler connection, long capturedAtNanos,
+    public void onPlayerDisconnected(ServerGamePacketListenerImpl connection, long capturedAtNanos,
                                      long occurredAtUnixMillis) {
         ThreadBoundary.assertServerThread();
         if (connection == null || connection.player == null) return;
-        ServerPlayerEntity departed = connection.player;
-        UUID playerId = departed.getUuid();
+        ServerPlayer departed = connection.player;
+        UUID playerId = departed.getUUID();
         followupWindow.invalidateConnection(connection);
         if (stopped) return;
-        String dimension = departed.getWorld() == null ? null :
-                departed.getWorld().getRegistryKey().getValue().toString();
+        String dimension = departed.level() == null ? null :
+                departed.level().dimension().identifier().toString();
         applyLifecycleContext(callbackContext(TrustedLifecycleContext.Cause.DISCONNECT, playerId,
                 null, departed, departed, connection, AttentionEvent.EventKind.LEFT, dimension,
                 AttentionEvent.Details.empty(), capturedAtNanos, occurredAtUnixMillis));
@@ -2508,73 +2508,73 @@ public final class SmokeConversation implements AutoCloseable {
 
         @Override
         public PlayerView inspect(Object candidate) {
-            if (!(candidate instanceof ServerPlayerEntity player)) return null;
-            UUID id = player.getUuid();
-            ServerPlayNetworkHandler connection = player.networkHandler;
+            if (!(candidate instanceof ServerPlayer player)) return null;
+            UUID id = player.getUUID();
+            ServerGamePacketListenerImpl connection = player.connection;
             var profile = player.getGameProfile();
-            var world = player.getWorld();
-            String worldId = world == null ? null : world.getRegistryKey().getValue().toString();
+            var world = player.level();
+            String worldId = world == null ? null : world.dimension().identifier().toString();
             boolean online = WorldspeakerServer.isOnlineOrLocalDev(server);
-            boolean current = server != null && id != null && player.getServer() == server &&
-                    server.getPlayerManager().getPlayer(id) == player;
-            return new PlayerView(player, connection, id, profile == null ? null : profile.getName(), worldId,
+            boolean current = server != null && id != null && player.level().getServer() == server &&
+                    server.getPlayerList().getPlayer(id) == player;
+            return new PlayerView(player, connection, id, profile == null ? null : profile.name(), worldId,
                     online, current, connection != null && connection.player == player,
-                    connection != null && connection.isConnectionOpen(), player.isAlive(),
+                    connection != null && connection.isAcceptingMessages(), player.isAlive(),
                     player.getBlockX(), player.getBlockY(), player.getBlockZ());
         }
 
         @Override
         public Object currentPlayer(UUID playerId) {
-            return server == null || playerId == null ? null : server.getPlayerManager().getPlayer(playerId);
+            return server == null || playerId == null ? null : server.getPlayerList().getPlayer(playerId);
         }
 
         @Override
         public Object worldIdentity(Object candidate) {
-            return candidate instanceof ServerPlayerEntity player ? player.getServerWorld() : null;
+            return candidate instanceof ServerPlayer player ? player.level() : null;
         }
 
         @Override
         public MinecraftAbilityFacts.PlayerState inspectAbilityPlayer(Object candidate) {
-            if (!(candidate instanceof ServerPlayerEntity player) || server == null) return null;
+            if (!(candidate instanceof ServerPlayer player) || server == null) return null;
             try {
-                UUID id = player.getUuid();
+                UUID id = player.getUUID();
                 var profile = player.getGameProfile();
-                UUID profileId = profile == null ? null : profile.getId();
-                ServerPlayNetworkHandler connection = player.networkHandler;
-                ServerWorld world = player.getServerWorld();
+                UUID profileId = profile == null ? null : profile.id();
+                ServerGamePacketListenerImpl connection = player.connection;
+                ServerLevel world = player.level();
                 boolean online = WorldspeakerServer.isOnlineOrLocalDev(server);
-                boolean onThisServer = player.getServer() == server;
+                boolean onThisServer = player.level().getServer() == server;
                 boolean handlerMatches = connection != null && connection.player == player;
-                boolean connectionOpen = connection != null && connection.isConnectionOpen();
-                boolean worldCurrent = world != null && onThisServer && server.getWorld(world.getRegistryKey()) == world;
-                String dimension = worldCurrent ? world.getRegistryKey().getValue().toString() : null;
-                var position = player.getPos();
+                boolean connectionOpen = connection != null && connection.isAcceptingMessages();
+                boolean worldCurrent = world != null && onThisServer && server.getLevel(world.dimension()) == world;
+                String dimension = worldCurrent ? world.dimension().identifier().toString() : null;
+                var position = player.position();
                 AbilityPolicyResolver.Position feet = position == null ? null :
-                        new AbilityPolicyResolver.Position(position.getX(), position.getY(), position.getZ());
+                        new AbilityPolicyResolver.Position(position.x(), position.y(), position.z());
                 AbilityPolicyResolver.Border border = null;
                 Boolean chunkLoadedAndTicking = null;
                 if (worldCurrent) {
                     var worldBorder = world.getWorldBorder();
                     if (worldBorder != null) border = new AbilityPolicyResolver.Border(
-                            worldBorder.getBoundWest(), worldBorder.getBoundEast(),
-                            worldBorder.getBoundNorth(), worldBorder.getBoundSouth());
-                    if (position != null && Double.isFinite(position.getX()) && Double.isFinite(position.getY()) &&
-                            Double.isFinite(position.getZ())) {
-                        var blockPos = net.minecraft.util.math.BlockPos.ofFloored(
-                                position.getX(), position.getY(), position.getZ());
+                            worldBorder.getMinX(), worldBorder.getMaxX(),
+                            worldBorder.getMinZ(), worldBorder.getMaxZ());
+                    if (position != null && Double.isFinite(position.x()) && Double.isFinite(position.y()) &&
+                            Double.isFinite(position.z())) {
+                        var blockPos = net.minecraft.core.BlockPos.containing(
+                                position.x(), position.y(), position.z());
                         int chunkX = blockPos.getX() >> 4;
                         int chunkZ = blockPos.getZ() >> 4;
-                        ServerChunkManager chunks = world.getChunkManager();
-                        boolean loaded = chunks.isChunkLoaded(chunkX, chunkZ);
-                        boolean tickingReady = chunks.isTickingFutureReady(
-                                net.minecraft.util.math.ChunkPos.toLong(chunkX, chunkZ));
-                        boolean entityTicking = world.shouldTickEntity(blockPos);
+                        ServerChunkCache chunks = world.getChunkSource();
+                        boolean loaded = chunks.hasChunk(chunkX, chunkZ);
+                        boolean tickingReady = chunks.isPositionTicking(
+                                net.minecraft.world.level.ChunkPos.pack(chunkX, chunkZ));
+                        boolean entityTicking = world.isPositionEntityTicking(blockPos);
                         chunkLoadedAndTicking = loaded && tickingReady && entityTicking;
                     }
                 }
                 long connectionGeneration = connection instanceof ServerConnectionGeneration generation
                         ? generation.worldspeaker$connectionGeneration() : 0;
-                return new MinecraftAbilityFacts.PlayerState(player, connection, id, profileId, player.getServer(),
+                return new MinecraftAbilityFacts.PlayerState(player, connection, id, profileId, player.level().getServer(),
                         world, dimension, online, onThisServer && id != null, handlerMatches, connectionOpen,
                         player.isAlive(), player.isSpectator(), connectionGeneration, feet, border,
                         chunkLoadedAndTicking, worldCurrent);
@@ -2590,7 +2590,7 @@ public final class SmokeConversation implements AutoCloseable {
 
         @Override
         public FirstReplyScheduler.PublicationResult submitRendered(Object player, String renderedLine) {
-            return player instanceof ServerPlayerEntity serverPlayer
+            return player instanceof ServerPlayer serverPlayer
                     ? VanillaDialogue.submitRendered(serverPlayer, renderedLine)
                     : FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT;
         }

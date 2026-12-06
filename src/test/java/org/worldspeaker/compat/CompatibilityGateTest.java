@@ -42,8 +42,10 @@ class CompatibilityGateTest {
     @Test
     void exactJavaBuildAndCompanionBindingAreRequired() {
         CompatibilityGate gate = new CompatibilityGate(binding());
-        RuntimeFacts wrongJava = new RuntimeFacts("1.21.1", "0.20.1", "0.116.17+1.21.1", 21,
-                "Eclipse Adoptium", "21.0.3+9-LTS");
+        RuntimeFacts wrongJava = new RuntimeFacts(
+                DeploymentFacts.MINECRAFT_VERSION, DeploymentFacts.FABRIC_LOADER_VERSION,
+                DeploymentFacts.FABRIC_API_VERSION, Integer.parseInt(DeploymentFacts.JAVA_MAJOR),
+                DeploymentFacts.JAVA_VENDOR, "noncandidate-build");
         assertEquals("WS-COMPAT-JAVA-BUILD", gate.checkLocal(wrongJava).reasonCode());
         assertEquals(GateState.UNAVAILABLE, gate.companionAuthenticated(candidatePeer()).state());
 
@@ -100,8 +102,10 @@ class CompatibilityGateTest {
 
     @Test
     void localDevelopmentOverrideRelaxationRequiresLocalBuildAllowance() {
-        RuntimeFacts wrongJava = new RuntimeFacts("1.21.1", "0.20.1", "0.116.17+1.21.1", 21,
-                "Eclipse Adoptium", "21.0.3+9-LTS");
+        RuntimeFacts wrongJava = new RuntimeFacts(
+                DeploymentFacts.MINECRAFT_VERSION, DeploymentFacts.FABRIC_LOADER_VERSION,
+                DeploymentFacts.FABRIC_API_VERSION, Integer.parseInt(DeploymentFacts.JAVA_MAJOR),
+                DeploymentFacts.JAVA_VENDOR, "noncandidate-build");
         String previous = System.getProperty("worldspeaker.localDevelopment");
         try {
             System.setProperty("worldspeaker.localDevelopment", "true");

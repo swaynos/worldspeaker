@@ -1,7 +1,7 @@
 package org.worldspeaker.bootstrap;
 
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import org.worldspeaker.compat.CharacterChatStyle;
 
 /** The only server-side publication boundary for Worldspeaker player messages. */
@@ -80,40 +80,40 @@ public final class VanillaDialogue {
     }
 
     /** Publishes only to the supplied player using vanilla non-overlay system chat. */
-    public static boolean publish(ServerPlayerEntity player, String body) {
+    public static boolean publish(ServerPlayer player, String body) {
         if (player == null) return false;
         return submitRendered(player, renderLine(body)) == FirstReplyScheduler.PublicationResult.SUBMITTED;
     }
 
-    public static boolean publishCharacter(ServerPlayerEntity player, String characterDisplayName, String body) {
+    public static boolean publishCharacter(ServerPlayer player, String characterDisplayName, String body) {
         if (player == null) return false;
         return submitRendered(player, renderCharacterLine(characterDisplayName, body)) == FirstReplyScheduler.PublicationResult.SUBMITTED;
     }
 
-    public static boolean publishCharacter(ServerPlayerEntity player, String characterDisplayName, String body,
+    public static boolean publishCharacter(ServerPlayer player, String characterDisplayName, String body,
                                             CharacterChatStyle style) {
         if (player == null) return false;
         return submitRendered(player, renderCharacterLine(characterDisplayName, body, style)) ==
                 FirstReplyScheduler.PublicationResult.SUBMITTED;
     }
 
-    static boolean publishRendered(ServerPlayerEntity player, String renderedLine) {
+    static boolean publishRendered(ServerPlayer player, String renderedLine) {
         return submitRendered(player, renderedLine) == FirstReplyScheduler.PublicationResult.SUBMITTED;
     }
 
     /** A throw after entering the server connection API is UNKNOWN, never a retryable unsent result. */
-    public static FirstReplyScheduler.PublicationResult submitRendered(ServerPlayerEntity player, String renderedLine) {
+    public static FirstReplyScheduler.PublicationResult submitRendered(ServerPlayer player, String renderedLine) {
         if (player == null || !isSafeRenderedLine(renderedLine)) {
             return FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT;
         }
-        final Text message;
+        final Component message;
         try {
-            message = Text.literal(renderedLine);
+            message = Component.literal(renderedLine);
         } catch (RuntimeException rejectedBeforeSubmission) {
             return FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT;
         }
         try {
-            player.sendMessage(message, false);
+            player.sendSystemMessage(message, false);
             return FirstReplyScheduler.PublicationResult.SUBMITTED;
         } catch (RuntimeException submissionUnknown) {
             return FirstReplyScheduler.PublicationResult.UNKNOWN;

@@ -42,18 +42,18 @@ class PeerHandshakeTest {
                 Integer.parseInt(DeploymentFacts.JAVA_MAJOR), DeploymentFacts.JAVA_VENDOR, DeploymentFacts.JAVA_RUNTIME_VERSION);
 
         String challengeProof = PeerHandshake.serverChallengeProof(config, CHALLENGE, peer);
-        assertEquals("kLNAixFZ_hKiR-oNGNQWZ5Z1SxmQcZWW5pie_onysv8", challengeProof);
+        assertEquals("tIFXXAxOAhaVrdWpEb4bM1hVKmypPbnThjLD3lN3HTw", challengeProof);
         assertTrue(PeerHandshake.verifyServerChallenge(config, CHALLENGE, peer, challengeProof));
         String alteredChallenge = "B" + CHALLENGE.substring(1);
         String alteredNonce = "B" + NONCE.substring(1);
         assertFalse(PeerHandshake.verifyServerChallenge(config, alteredChallenge, peer, challengeProof));
 
         String clientProof = PeerHandshake.clientProof(config, CHALLENGE, NONCE, local);
-        assertEquals("htUNjrre8sNnqoPf1GnKHNbKqR5ZVp-En7r_oB5sda8", clientProof);
+        assertEquals("uN9ky4B5cRjI9d7FxJy_X97bHmPwkgZeH4u5AKkWKVk", clientProof);
         assertNotEquals(clientProof, PeerHandshake.clientProof(config, alteredChallenge, NONCE, local));
 
         String responseProof = PeerHandshake.serverProof(config, CHALLENGE, NONCE, peer, peer.nodeVersion());
-        assertEquals("FcFcBF0ibVF1Zb7G9X0WJD9BijAe_bg32e_ud__109E", responseProof);
+        assertEquals("Pl0HXKYmtv2nXQD5PhVU1Oqk2BYRm2iWSjfAebxbjcE", responseProof);
         assertTrue(PeerHandshake.verifyServerProof(config, CHALLENGE, NONCE, peer, peer.nodeVersion(), responseProof));
         assertFalse(PeerHandshake.verifyServerProof(config, alteredChallenge, NONCE, peer, peer.nodeVersion(), responseProof));
         assertFalse(PeerHandshake.verifyServerProof(config, CHALLENGE, alteredNonce, peer, peer.nodeVersion(), responseProof));

@@ -43,8 +43,14 @@ if (typeof previousSchemaDigest !== 'string' || !/^[a-f0-9]{64}$/.test(previousS
 }
 const previousSchemaFact = `"manifestSha256": { "const": "${previousSchemaDigest}" }`;
 if (!startupSchemaText.includes(previousSchemaFact)) throw new Error('startup schema digest fact has an unknown source shape');
-await writeFile(startupSchemaPath, startupSchemaText.replace(previousSchemaFact,
-  `"manifestSha256": { "const": "${digest}" }`), 'utf8');
+const previousDeploymentId = startupSchema.$defs.companion.properties.deploymentId.const;
+const previousDeploymentFact = `"deploymentId": { "const": "${previousDeploymentId}" }`;
+if (typeof previousDeploymentId !== 'string' || !startupSchemaText.includes(previousDeploymentFact)) {
+  throw new Error('startup schema deployment identity has an unknown source shape');
+}
+await writeFile(startupSchemaPath, startupSchemaText
+  .replace(previousSchemaFact, `"manifestSha256": { "const": "${digest}" }`)
+  .replace(previousDeploymentFact, `"deploymentId": { "const": "${deployment.deploymentId}" }`), 'utf8');
 const fixturesPath = resolve(repositoryRoot, 'compatibility/startup-config-v1-fixtures.json');
 const fixturesText = await readFile(fixturesPath, 'utf8');
 const fixtures = JSON.parse(fixturesText);
@@ -56,5 +62,11 @@ if (fixtureDigests.size !== 1 || !/^[a-f0-9]{64}$/.test([...fixtureDigests][0]))
 const previousFixtureDigest = [...fixtureDigests][0];
 const fixtureFact = `"manifestSha256": "${previousFixtureDigest}"`;
 if (!fixturesText.includes(fixtureFact)) throw new Error('startup fixture digest fact has an unknown source shape');
-await writeFile(fixturesPath, fixturesText.replaceAll(fixtureFact, `"manifestSha256": "${digest}"`), 'utf8');
+const fixtureDeploymentIds = new Set((fixtures.valid ?? []).map((fixture) => fixture.bundle?.companion?.deploymentId));
+if (fixtureDeploymentIds.size !== 1 || !fixtureDeploymentIds.has(previousDeploymentId)) {
+  throw new Error('generic startup fixture deployment identities are not coherent with the schema');
+}
+await writeFile(fixturesPath, fixturesText
+  .replaceAll(fixtureFact, `"manifestSha256": "${digest}"`)
+  .replaceAll(`"deploymentId": "${previousDeploymentId}"`, `"deploymentId": "${deployment.deploymentId}"`), 'utf8');
 await copyFile(resolve(repositoryRoot, 'LICENSE'), resolve(repositoryRoot, 'companion/LICENSE'));

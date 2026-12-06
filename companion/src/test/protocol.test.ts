@@ -130,9 +130,9 @@ test('client and server proof encodings match the Java handshake interoperabilit
     ...binding,
   };
 
-  assert.equal(createProof(vectorSecret, clientTranscript(unsigned)), 'htUNjrre8sNnqoPf1GnKHNbKqR5ZVp-En7r_oB5sda8');
-  assert.equal(createProof(vectorSecret, serverChallengeTranscript(challenge, facts)), 'kLNAixFZ_hKiR-oNGNQWZ5Z1SxmQcZWW5pie_onysv8');
-  assert.equal(createProof(vectorSecret, serverTranscript(challenge, nonce, facts)), 'FcFcBF0ibVF1Zb7G9X0WJD9BijAe_bg32e_ud__109E');
+  assert.equal(createProof(vectorSecret, clientTranscript(unsigned)), 'uN9ky4B5cRjI9d7FxJy_X97bHmPwkgZeH4u5AKkWKVk');
+  assert.equal(createProof(vectorSecret, serverChallengeTranscript(challenge, facts)), 'tIFXXAxOAhaVrdWpEb4bM1hVKmypPbnThjLD3lN3HTw');
+  assert.equal(createProof(vectorSecret, serverTranscript(challenge, nonce, facts)), 'Pl0HXKYmtv2nXQD5PhVU1Oqk2BYRm2iWSjfAebxbjcE');
 });
 
 test('dialogue envelope preserves exact server monotonic capture value as opaque attributed data', () => {

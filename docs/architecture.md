@@ -23,12 +23,34 @@ These boundaries are architectural requirements, not merely UI labels.
 
 ## Compatibility and server-only boundary
 
-Minecraft Java **1.21.1** is the selected target on **Fabric Loader** (server-only)
-with **Java 21 LTS**. OpenClaw connects via an authenticated bidirectional WebSocket.
-These are design selections, not verified compatibility. Exact Fabric Loader,
-dependencies, Java build, OpenClaw version, extension packaging, and supported
-APIs require qualification. Do not infer server compatibility from a client
-configuration or an old prototype's internal endpoint.
+The **latest stable Minecraft Java Edition release** is the target on
+**Fabric Loader** (server-only), excluding snapshots, pre-releases, and release
+candidates. Each candidate must pin that release and a compatible Java runtime,
+loader, and dependencies. The current manifest selects Minecraft 26.3,
+Java 25 / Temurin 25.0.5.1+2-LTS, Fabric Loader 0.20.1, and Fabric API 0.169.0+26.3.
+Its build pins are Gradle 9.8.2, Loom 1.19.7, and the official namespace
+(`jar` task). On 2026-12-05 the source port passed development Gradle `check`,
+581 Java tests, 220 companion tests, the 390-class server-only verifier, and
+packaging-boundary checks after five Gradle execution sites migrated to
+`ExecOperations`. An authorized online-mode server accepted an authenticated
+vanilla 26.3 client, delivered an actual LAN-provider answer to `/worldspeaker ask`
+at 26.7 seconds, and delivered a natural follow-up recalling that answer at
+26.9 seconds. Both prompts used `/no_think` and requested brief answers; these
+are smoke observations, not general latency or conversation qualification.
+An earlier ordinary request timed out with a safe notice and no late-result display.
+
+The candidate remains **UNQUALIFIED**; formal pinned-Linux qualification and
+candidate/release assembly success are not established. The old 1.21.1 FAIL
+evidence is historical. OpenClaw connects via an authenticated bidirectional
+WebSocket. The live integration depends on an **experimental repaired OpenClaw
+build**, not stock OpenClaw. Its separate expired-supplemental-report repair was
+observed live after more than 60 seconds: one ACK and two progress reports were
+omitted, and the next genuine provider reply succeeded. Exact runtime builds,
+extension packaging, supported APIs, and workspace/bootstrap/memory isolation
+still require qualification. Persona use remains **INACTIVE / BLOCKED** and both
+game abilities remain unavailable.
+Do not infer server compatibility from a client configuration or an old
+prototype's internal endpoint.
 
 Use vanilla-compatible chat, sounds, particles, entities, and other existing
 mechanisms for the selected catalogue. Worldspeaker requires no client mod,
@@ -383,7 +405,7 @@ implements it.
 
 The selected, unqualified dialogue contract is strict
 `worldspeaker.compat.v5` / `conv-06.1`, paired with manifest revision
-`abil-01.1`: immutable primary events, inert attention events and loss status in
+`mc263-port-01`: immutable primary events, inert attention events and loss status in
 bounded context batches, one previously dispatched queued-progress record,
 distinct event/invocation/request/public-message identities, a player-only reply
 audience, exact schemas, and the captured `abilityPolicyRevision`. Every

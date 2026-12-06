@@ -7,7 +7,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.level.ServerPlayer;
 import org.worldspeaker.WorldspeakerServer;
 import org.worldspeaker.runtime.BoundedIoLane;
 import org.worldspeaker.runtime.ThreadBoundary;
@@ -73,7 +73,7 @@ public final class WorldspeakerTickLoadHarness implements ModInitializer {
         return thread;
     });
     private final AtomicReference<List<UUID>> authorizedIds = new AtomicReference<>(List.of());
-    private final Map<UUID, ServerPlayerEntity> onlineAuthorized = new ConcurrentHashMap<>();
+    private final Map<UUID, ServerPlayer> onlineAuthorized = new ConcurrentHashMap<>();
     private final Set<UUID> disconnectedAuthorized = ConcurrentHashMap.newKeySet();
     private final AtomicReference<PhaseControl> control = new AtomicReference<>(PhaseControl.IDLE);
     private final ArrayBlockingQueue<String> samples = new ArrayBlockingQueue<>(MAX_SAMPLE_RECORDS);
@@ -168,7 +168,7 @@ public final class WorldspeakerTickLoadHarness implements ModInitializer {
         controlReader.scheduleAtFixedRate(this::readControl, 100, 100, TimeUnit.MILLISECONDS);
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            UUID playerId = handler.player.getUuid();
+            UUID playerId = handler.player.getUUID();
             if (!authorizedIds.get().contains(playerId)) return;
             onlineAuthorized.put(playerId, handler.player);
             countConnectionEvent(true);
@@ -178,7 +178,7 @@ public final class WorldspeakerTickLoadHarness implements ModInitializer {
             }
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            UUID playerId = handler.player.getUuid();
+            UUID playerId = handler.player.getUUID();
             if (!authorizedIds.get().contains(playerId)) return;
             onlineAuthorized.remove(playerId, handler.player);
             disconnectedAuthorized.add(playerId);
@@ -372,18 +372,18 @@ public final class WorldspeakerTickLoadHarness implements ModInitializer {
             phaseNoPlayer[phaseIndex] = saturatedIncrement(phaseNoPlayer[phaseIndex]);
             return;
         }
-        ServerPlayerEntity player = repeated && repeatPlayerId != null
+        ServerPlayer player = repeated && repeatPlayerId != null
                 ? onlineAuthorized.get(repeatPlayerId) : nextOnlinePlayer(ids);
         if (player == null) {
             phaseNoPlayer[phaseIndex] = saturatedIncrement(phaseNoPlayer[phaseIndex]);
             return;
         }
-        if (repeated && repeatPlayerId == null) repeatPlayerId = player.getUuid();
+        if (repeated && repeatPlayerId == null) repeatPlayerId = player.getUUID();
         try {
             if (WorldspeakerServer.submit(player, text, System.nanoTime())) {
                 phaseCommands[phaseIndex] = saturatedIncrement(phaseCommands[phaseIndex]);
                 if (repeated) phaseRepeatAccepted[phaseIndex] = saturatedIncrement(phaseRepeatAccepted[phaseIndex]);
-                recordAcceptedPlayer(phaseIndex, player.getUuid());
+                recordAcceptedPlayer(phaseIndex, player.getUUID());
             } else {
                 phaseRejected[phaseIndex] = saturatedIncrement(phaseRejected[phaseIndex]);
                 if (repeated) phaseRepeatRejected[phaseIndex] = saturatedIncrement(phaseRepeatRejected[phaseIndex]);
@@ -410,14 +410,14 @@ public final class WorldspeakerTickLoadHarness implements ModInitializer {
         }
         for (UUID id : authorizedIds.get()) {
             if (id.equals(repeatPlayerId)) continue;
-            ServerPlayerEntity player = onlineAuthorized.get(id);
+            ServerPlayer player = onlineAuthorized.get(id);
             if (player == null) continue;
             try {
                 if (WorldspeakerServer.submit(player, text, System.nanoTime())) {
                     phaseCommands[phaseIndex] = saturatedIncrement(phaseCommands[phaseIndex]);
                     phaseDistinctOtherRequests[phaseIndex] = saturatedIncrement(phaseDistinctOtherRequests[phaseIndex]);
                     repeatOtherSubmitted = true;
-                    recordAcceptedPlayer(phaseIndex, player.getUuid());
+                    recordAcceptedPlayer(phaseIndex, player.getUUID());
                 } else {
                     phaseRejected[phaseIndex] = saturatedIncrement(phaseRejected[phaseIndex]);
                     repeatOtherSubmitted = true;
@@ -489,10 +489,10 @@ public final class WorldspeakerTickLoadHarness implements ModInitializer {
         phaseCapacityObservationTicks[phaseIndex] = saturatedIncrement(phaseCapacityObservationTicks[phaseIndex]);
     }
 
-    private ServerPlayerEntity nextOnlinePlayer(List<UUID> ids) {
+    private ServerPlayer nextOnlinePlayer(List<UUID> ids) {
         for (int index = 0; index < ids.size(); index++) {
             UUID next = ids.get(Math.floorMod(requestCursor++, ids.size()));
-            ServerPlayerEntity candidate = onlineAuthorized.get(next);
+            ServerPlayer candidate = onlineAuthorized.get(next);
             if (candidate != null) return candidate;
         }
         return null;

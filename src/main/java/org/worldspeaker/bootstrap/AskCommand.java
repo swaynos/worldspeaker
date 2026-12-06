@@ -5,14 +5,14 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
-import net.minecraft.server.command.ServerCommandSource;
+import net.minecraft.commands.CommandSourceStack;
 import org.worldspeaker.WorldspeakerServer;
 
 /** Discoverable explicit command; production and offline tests execute this same Brigadier tree. */
 public final class AskCommand {
     private AskCommand() {}
 
-    public static void register(CommandDispatcher<ServerCommandSource> dispatcher) {
+    public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         register(dispatcher, WorldspeakerServer.commandAccess());
     }
 

@@ -1,6 +1,38 @@
 # Next iteration: finish ability accounting verification
 
-Checkpoint: 2026-11-02. This is an execution handoff, not release approval.
+Historical ability-accounting checkpoint: 2026-11-02; candidate status updated
+2026-12-05. This is an execution handoff, not release approval.
+
+**Target update (2026-12-05):** Minecraft now targets the **latest stable Java
+Edition release**, excluding snapshots, pre-releases, and release candidates;
+see the [current release check](../README.md#status). The selected candidate is
+26.3 / Java 25, with Temurin 25.0.5.1+2-LTS, Fabric Loader 0.20.1, Fabric API
+0.169.0+26.3, Gradle 9.8.2, Loom 1.19.7, and the official namespace (`jar` task).
+The source port passed development build and live dialogue smoke checks on
+2026-12-05. The current candidate remains **UNQUALIFIED**. The old 1.21.1 FAIL
+decision and the November test results below are historical evidence, not
+qualification of the port.
+
+The December development checks passed Gradle `check`, 581 Java tests, 220
+companion tests, the 390-class server-only verifier, and packaging-boundary
+checks after five Gradle execution sites migrated to `ExecOperations`.
+Candidate/release assembly success and formal pinned-Linux qualification are
+not established.
+
+An authorized online-mode server accepted an authenticated vanilla 26.3 client.
+A `/worldspeaker ask` received an actual LAN-provider answer at 26.7 seconds;
+a natural follow-up recalled that answer at 26.9 seconds. Both prompts used
+`/no_think` and requested brief answers. These individual smoke observations do
+not establish general latency or conversation qualification. An earlier ordinary
+request timed out with the safe notice, and its late result was not displayed.
+
+The live integration depends on an **experimental repaired OpenClaw build**,
+not stock OpenClaw. Its separate expired-supplemental-report repair was observed
+live after more than 60 seconds: the host logged omission of one ACK and two
+progress reports, and the next genuine provider reply succeeded. Actual-host
+qualification and workspace/bootstrap/memory isolation remain open; operational
+access details stay outside this repository. Persona use remains **INACTIVE /
+BLOCKED**, and both abilities remain unavailable.
 
 ## Starting position
 
@@ -29,11 +61,11 @@ Read these before any edit or test:
 - [Latest QA report](r01/qa/ABIL-04.md)
 - Fix records `docs/r01/fixes/R01-ABIL-04-QA-001.md` through `005.md`
 
-Resume original QA session **`ses_e6596897fffep4fDYdBW0oHoBm`**. The recovery
-builder is `ses_e6896081bffeLhDFaPpPe9MxIs`. Do not silently replace the original QA
-agent or start a second build/test process after an uncertain interruption.
+Resume the original QA session using the private operational handoff. Do not
+silently replace the original QA agent or start a second build/test process
+after an uncertain interruption.
 
-Latest independent checkpoint:
+Historical independent checkpoint (2026-11-02):
 
 | Check | Verified scope |
 | --- | --- |
@@ -43,10 +75,11 @@ Latest independent checkpoint:
 | ACK/outage lifecycle regression | Five separate passing repetitions |
 | Focused Java regression suite | 74/74 tests |
 
-These do **not** replace a fresh full `check`, companion run, or complete serial
-tooling run after the latest repairs. The last attempt to resume those gates
-failed at the agent backend with `getaddrinfo ENOTFOUND chatgpt.com`; it did not
-produce a new project test result.
+These historical checks are separate from the December development `check` and
+companion results above. Neither checkpoint establishes completion of the full
+serial tooling run or the remaining ABIL-04 QA matrix. The historical attempt
+to resume those gates failed at the agent backend; that attempt produced no
+project test result.
 
 ### Remaining QA work
 
@@ -116,26 +149,25 @@ Existing code that touches a later story is not that story's completed review.
 | ABIL-03 QA-002 | Historical diagnostic/lifecycle failures; cause unknown. Withhold stakeholder review. |
 | CHAR-02 | No qualified private-guidance publication control. Do not activate persona use. |
 | WORLD/STATE | No qualified ability execution, durable action accounting, recovery or authoritative result production. |
-| Actual-host privacy | Verify workspace/bootstrap/memory separation and private result access; prompts and sentinel tests are not guarantees. |
-| Live qualification | Requires separate authorization for Minecraft/EULA, clients/accounts, providers/budget and human tests on the pinned platform. |
+| Actual-host privacy | Development dialogue smoke passed with an experimental repaired host, not stock OpenClaw; formal host qualification remains open. Verify workspace/bootstrap/memory separation and private result access; prompts and sentinel tests are not guarantees. |
+| Live qualification | Host access authorization is not qualification. Minecraft/EULA, clients/accounts, providers/budget and human tests remain subject to their explicit operational authorization scopes on the pinned platform. |
 
 No retry may silently weaken these boundaries, enable a tool, invent a provider,
 refund unknown effects, replay uncertain work or label blocked evidence passed.
 
 ## Verification procedure
 
-The original temporary Node installation lost an npm file. The replacement below
-was extracted from the same verified archive and checked as Node 24.22.1 / npm
-11.19.1. Verify it again; temporary paths may disappear. If unavailable, provision
-a fresh private verified runtime, not a version shim or a global configuration
-change. The recorded Darwin ARM64 archive SHA-256 is
-`89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7`.
+Use the exact Node 24.22.1 / npm 11.19.1 and Java 25 / Temurin 25.0.5.1+2-LTS
+versions selected in the deployment manifest. Provision verified runtimes
+privately and set `NODE_BIN` and `JAVA_HOME` to their local installation
+directories; do not publish those paths here or use version shims.
 
 From the repository root, run each command separately and in order:
 
 ```sh
-NODE_BIN=/private/var/folders/ck/dt31559s06x5_t8wmv6ws8f00000gn/T/opencode/worldspeaker-node24-recovered-aypkuwz2/node-v24.22.1-darwin-arm64/bin
-JAVA_DEV=/Users/jpswaynos/.sdkman/candidates/java/21.0.3-tem
+: "${NODE_BIN:?Set the verified Node bin directory privately}"
+: "${JAVA_HOME:?Set the verified JDK home privately}"
+JAVA_DEV="$JAVA_HOME"
 env PATH="$NODE_BIN:$JAVA_DEV/bin:$PATH" JAVA_HOME="$JAVA_DEV" node --version
 env PATH="$NODE_BIN:$JAVA_DEV/bin:$PATH" JAVA_HOME="$JAVA_DEV" npm --version
 env PATH="$NODE_BIN:$JAVA_DEV/bin:$PATH" JAVA_HOME="$JAVA_DEV" java -version
@@ -154,8 +186,9 @@ evidence. A `BUILD SUCCESSFUL` line without a completed process is not a full ga
 If interrupted, inspect ownership and existing results before retrying. Do not kill
 unrelated processes or automatically replay uncertain non-idempotent actions.
 
-These macOS/Temurin 21.0.3 checks are local development evidence only. They do not
-qualify the pinned Linux x86-64 / Temurin 21.0.13 candidate or authorize deployment.
+The historical macOS/Temurin 21.0.3 results above remain local development evidence
+for the old baseline only. New local-development results do not qualify the
+current Linux x86-64 / Temurin 25.0.5.1+2-LTS candidate or authorize deployment.
 
 ## Iteration workflow and handoff
 
@@ -165,7 +198,8 @@ qualify the pinned Linux x86-64 / Temurin 21.0.13 candidate or authorize deploym
 - Use short bounded work units and checkpoint completed work before long runs.
 - Update [the status record](r01/STATUS.md), the owning QA/build reports and the
   escaped-defect ledger without erasing original failures or scope limits.
-- Preserve user work. No staging, commits, release publication or live access is
-  authorized by this handoff. Do not change `.gitignore` or force-add ignored reports.
+- Preserve user work. This handoff grants no staging, commits, release publication
+  or additional live access; existing experimental host authorization remains
+  scoped operationally. Do not change `.gitignore` or force-add ignored reports.
 - Exit this iteration with an honest ABIL-04 disposition and an explicit ABIL-05
   handoff, or a precise retained blocker. Do not call the overall product complete.

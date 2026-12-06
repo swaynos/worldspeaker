@@ -4,13 +4,6 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
-import net.minecraft.entity.Entity;
-import net.minecraft.server.command.CommandOutput;
-import net.minecraft.server.command.ServerCommandSource;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec2f;
-import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 import org.worldspeaker.bootstrap.AskCommand;
 import org.worldspeaker.bootstrap.CommandSourceOutputProvenance;
@@ -19,6 +12,13 @@ import org.worldspeaker.mixin.ServerCommandSourceOutputAccessor;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec2;
+import net.minecraft.world.phys.Vec3;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -30,11 +30,11 @@ class ServerCommandSourceProvenanceTest {
     @Test
     void vanillaRedirectAndForkRefuseToTheRetainedOutputBeforeReadingTheSubstitutedEntity() throws Exception {
         RecordingOutput originalOutput = new RecordingOutput();
-        ServerCommandSource original = new SourceReadGuard(originalOutput);
-        ServerCommandSource unchangedEntity = original.withEntity(null);
+        CommandSourceStack original = new SourceReadGuard(originalOutput);
+        CommandSourceStack unchangedEntity = original.withEntity(null);
 
         assertSame(original, unchangedEntity);
-        assertEquals("Server", unchangedEntity.getName());
+        assertEquals("Server", unchangedEntity.getTextName());
         assertUntrusted(WorldspeakerServer.resolveCommandSource(unchangedEntity,
                 "execute as target run worldspeaker ask private-sentinel"));
         assertUntrusted(WorldspeakerServer.resolveCommandSource(unchangedEntity, "worldspeaker ask private-sentinel"));
@@ -43,14 +43,14 @@ class ServerCommandSourceProvenanceTest {
         assertFalse(CommandSourceOutputProvenance.outputIsCurrentEntity(originalOutput, new Object()),
                 "a retained issuer output cannot attest a substituted target entity");
 
-        CommandDispatcher<ServerCommandSource> dispatcher = new CommandDispatcher<>();
+        CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
         AskCommand.register(dispatcher);
-        dispatcher.register(LiteralArgumentBuilder.<ServerCommandSource>literal("execute")
-                .then(LiteralArgumentBuilder.<ServerCommandSource>literal("as")
-                        .then(RequiredArgumentBuilder.<ServerCommandSource, String>argument("target", StringArgumentType.word())
-                                .then(LiteralArgumentBuilder.<ServerCommandSource>literal("run")
+        dispatcher.register(LiteralArgumentBuilder.<CommandSourceStack>literal("execute")
+                .then(LiteralArgumentBuilder.<CommandSourceStack>literal("as")
+                        .then(RequiredArgumentBuilder.<CommandSourceStack, String>argument("target", StringArgumentType.word())
+                                .then(LiteralArgumentBuilder.<CommandSourceStack>literal("run")
                                         .redirect(dispatcher.getRoot(), context -> context.getSource().withEntity(null))))));
-        dispatcher.register(LiteralArgumentBuilder.<ServerCommandSource>literal("fork")
+        dispatcher.register(LiteralArgumentBuilder.<CommandSourceStack>literal("fork")
                 .fork(dispatcher.getRoot(), context -> List.of(context.getSource().withEntity(null))));
 
         assertEquals(0, dispatcher.execute("execute as target run worldspeaker ask private-sentinel", original));
@@ -70,25 +70,26 @@ class ServerCommandSourceProvenanceTest {
         assertNull(facts.connection());
     }
 
-    private static final class RecordingOutput implements CommandOutput {
+    private static final class RecordingOutput implements CommandSource {
         private final List<String> messages = new ArrayList<>();
 
-        @Override public void sendMessage(Text message) { messages.add(message.getString()); }
-        @Override public boolean shouldReceiveFeedback() { return false; }
-        @Override public boolean shouldTrackOutput() { return true; }
-        @Override public boolean shouldBroadcastConsoleToOps() { return false; }
+        @Override public void sendSystemMessage(Component message) { messages.add(message.getString()); }
+        @Override public boolean acceptsSuccess() { return false; }
+        @Override public boolean acceptsFailure() { return true; }
+        @Override public boolean shouldInformAdmins() { return false; }
     }
 
-    private static final class SourceReadGuard extends ServerCommandSource implements ServerCommandSourceOutputAccessor {
-        private final CommandOutput commandOutput;
+    private static final class SourceReadGuard extends CommandSourceStack implements ServerCommandSourceOutputAccessor {
+        private final CommandSource commandOutput;
 
-        private SourceReadGuard(CommandOutput output) {
-            super(output, Vec3d.ZERO, Vec2f.ZERO, null, 4, "Server", Text.literal("Server"), null, null);
+        private SourceReadGuard(CommandSource output) {
+            super(output, Vec3.ZERO, Vec2.ZERO, null,
+                    net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS, Component.literal("Server"), null);
             this.commandOutput = output;
         }
 
         @Override
-        public CommandOutput worldspeaker$getCommandOutput() {
+        public CommandSource worldspeaker$getCommandOutput() {
             return commandOutput;
         }
 
@@ -98,7 +99,7 @@ class ServerCommandSourceProvenanceTest {
         }
 
         @Override
-        public ServerPlayerEntity getPlayer() {
+        public ServerPlayer getPlayer() {
             throw new AssertionError("untrusted command sources must be refused before resolving a player target");
         }
     }

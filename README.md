@@ -6,25 +6,53 @@ agents behind the scenes—no client installation required.
 
 ## Status
 
+**Minecraft target: the latest stable Minecraft Java Edition release**, not
+1.21.1. As of 2026-12-05, Mojang lists **26.3** as the latest stable release
+in its [official version manifest](https://launchermeta.mojang.com/mc/game/version_manifest_v2.json).
+Snapshots, pre-releases, and release candidates are excluded. The current
+deployment manifest selects 26.3; its source port has passed development build
+and live dialogue smoke checks. Formal qualification remains outstanding.
+
 For the current development handoff, see [next iteration](docs/NEXT-ITERATION.md).
 It records the ABIL-04 resume point, remaining verification and activation blockers.
 
-**COMPAT-01 foundation implemented; candidate unqualified.** The selected
-candidate is Minecraft Java **1.21.1**, Fabric Loader **0.20.1**, Fabric API
-**0.116.17+1.21.1**, Temurin **21.0.13+9-LTS** on Linux x86-64, OpenClaw
+**Current candidate: UNQUALIFIED; development build and live smoke verified.** The selected
+candidate is Minecraft Java **26.3**, Fabric Loader **0.20.1**, Fabric API
+**0.169.0+26.3**, Java **25** / Temurin **25.0.5.1+2-LTS** on Linux x86-64, OpenClaw
 **2026.10.8**, and Node/npm **24.22.1 / 11.19.1**. The server mod, native
 OpenClaw channel companion, strict deployment contract, compatibility gate,
-local preflight, candidate packaging, and release refusal checks are implemented.
+local preflight, candidate packaging, and release refusal checks have source
+implementations. The selected build uses Gradle **9.8.2**, Fabric Loom **1.19.7**,
+Minecraft's **official** namespace, and the `jar` task.
 
-The candidate is **not a supported or qualified release**. The local build and
-unit checks passed on a different macOS/ARM64 platform with Java 21.0.3 and
-Node/npm 24.15.0 / 11.12.1. No isolated server install, EULA acceptance,
-actual OpenClaw host load, vanilla-client test, or provider-backed conversation
-was performed. Both selected game abilities remain unavailable. See the
-[current QA decision](docs/r01/qa/COMPAT-01.md): qualification fails, and the
-existing candidate pair is not eligible for T3–T6 or qualification. A pinned
-rebuild is required first. The [historical builder report](docs/r01/build/COMPAT-01.md)
-preserves the earlier run and hashes; it is not current qualification evidence.
+The candidate is **not a supported or qualified release**. On 2026-12-05,
+development verification passed Gradle `check`, 581 Java tests, 220 companion
+tests, the server-only verifier over 390 classes, and packaging-boundary checks
+after five Gradle execution sites migrated to `ExecOperations`. This does not
+establish candidate or release assembly success.
+
+An authorized online-mode server accepted an authenticated vanilla 26.3 client.
+A `/worldspeaker ask` received an actual LAN-provider answer at 26.7 seconds;
+a natural follow-up recalled that answer at 26.9 seconds. Both prompts used
+`/no_think` and requested brief answers. These are individual development smoke
+observations, not general latency or conversation qualification. An earlier
+ordinary request timed out with the safe notice; its late result was not displayed.
+
+The live integration depends on an **experimental repaired OpenClaw build**, not
+stock OpenClaw. A separate host repair addressed expired supplemental reports:
+after more than 60 seconds, the live host logged omission of one ACK and two
+progress reports, and the next genuine provider reply succeeded. Formal pinned-Linux
+qualification and host workspace/bootstrap/memory isolation remain unverified.
+Persona use remains **INACTIVE / BLOCKED**, and both game abilities remain unavailable.
+
+The historical 1.21.1 local build and unit checks passed on macOS/ARM64 with
+Java 21.0.3 and Node/npm 24.15.0 / 11.12.1. That run performed no isolated server
+install, EULA acceptance, actual OpenClaw host load, vanilla-client test, or
+provider-backed conversation. The [current QA decision](docs/r01/qa/COMPAT-01.md)
+for that historical 1.21.1 candidate remains FAIL; its artifact pair is not
+eligible for T3–T6 or qualification. A fresh pinned rebuild is required first.
+The [historical builder report](docs/r01/build/COMPAT-01.md) preserves the earlier
+run and hashes; neither report qualifies the current 26.3 candidate.
 See the generated [administrator requirements](docs/compatibility.md).
 Players can read the [client and command guide](docs/player-compatibility.md).
 
@@ -156,8 +184,9 @@ Queueing, conversation recognition, and stale context must be redesigned too.
 
 ## Distribution
 
-The current local candidate is produced by `./gradlew assembleCandidate` and
-is explicitly unqualified. `./gradlew verifyReleaseCompatibility` refuses
+`./gradlew assembleCandidate` is the candidate assembly entry point; successful
+assembly of the current 26.3 port has not been verified. The candidate remains
+explicitly unqualified. `./gradlew verifyReleaseCompatibility` refuses
 release assembly without approved evidence bound to the exact artifact pair.
 The reproducible [God preset data ZIP](build/presets/worldspeaker-god-preset-v1.zip)
 is delivered as a candidate sidecar and inside the companion package. It is

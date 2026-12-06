@@ -28,8 +28,7 @@ public final class ServerServices {
     private final Path configPath;
     private final GameLoopMailbox mailbox = new GameLoopMailbox();
     private final TickMetrics metrics = new TickMetrics();
-    private final FirstReplyScheduler firstReplyScheduler =
-            new FirstReplyScheduler(System::nanoTime, System::currentTimeMillis);
+    private final FirstReplyScheduler firstReplyScheduler;
     private final InvocationRateLimiter interactionRateLimiter;
     private final AbilityLimitLedger abilityLimitLedger;
     private final BoundedIoLane configIo = new BoundedIoLane("worldspeaker-config-io", 4);
@@ -60,8 +59,17 @@ public final class ServerServices {
 
     ServerServices(Path configPath, Object serverIdentity, InvocationRateLimiter interactionRateLimiter,
                    Consumer<String> shutdownDiagnosticWriter, AbilityLimitLedger abilityLimitLedger) {
+        this(configPath, serverIdentity, interactionRateLimiter, shutdownDiagnosticWriter, abilityLimitLedger,
+                new FirstReplyScheduler(System::nanoTime, System::currentTimeMillis));
+    }
+
+    /** Allows lifecycle tests to measure operation budgets independently of host scheduling pauses. */
+    ServerServices(Path configPath, Object serverIdentity, InvocationRateLimiter interactionRateLimiter,
+                   Consumer<String> shutdownDiagnosticWriter, AbilityLimitLedger abilityLimitLedger,
+                   FirstReplyScheduler firstReplyScheduler) {
         this.configPath = Objects.requireNonNull(configPath, "configPath");
         this.serverIdentity = Objects.requireNonNull(serverIdentity, "serverIdentity");
+        this.firstReplyScheduler = Objects.requireNonNull(firstReplyScheduler, "firstReplyScheduler");
         this.interactionRateLimiter = Objects.requireNonNull(interactionRateLimiter, "interactionRateLimiter");
         this.abilityLimitLedger = Objects.requireNonNull(abilityLimitLedger, "abilityLimitLedger");
         this.shutdownDiagnostics = new ShutdownDiagnosticSink(shutdownDiagnosticWriter);

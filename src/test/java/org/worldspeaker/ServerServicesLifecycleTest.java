@@ -35,7 +35,10 @@ class ServerServicesLifecycleTest {
 
     @Test
     void bootstrapOwnerDrainsDeferredDispositionsBeforeConversationExists() {
-        ServerServices services = new ServerServices(directory.resolve("worldspeaker.properties"), new Object());
+        ServerServices services = new ServerServices(directory.resolve("worldspeaker.properties"), new Object(),
+                new org.worldspeaker.bootstrap.InvocationRateLimiter(), ignored -> {},
+                org.worldspeaker.bootstrap.AbilityLimitLedger.processOwnedLedger(),
+                new FirstReplyScheduler(() -> 1_000L, () -> 1_000L));
         try {
             assertNull(services.conversation(), "bootstrap owns a scheduler before a conversation is installed");
             FirstReplyScheduler scheduler = services.firstReplyScheduler();

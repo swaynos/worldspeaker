@@ -1,6 +1,6 @@
 # Worldspeaker OpenClaw channel
 
-This package is the exact-version native channel companion for the `mc1211-fabric-r01`
+This package is the exact-version native channel companion for the `mc263-fabric-r01`
 candidate. It is not a general OpenClaw plugin: it accepts one authenticated peer,
 checks the exact deployment/runtime facts and server/world/character/agent binding,
 and never registers game tools. OpenClaw's channel ingress resolver and exact
@@ -10,6 +10,26 @@ session; player UUID is not part of that game-session key. The current request
 alone supplies requester authority, and its final dispatcher targets only the
 original player connection. Generic outbound sends are disabled. Player turns
 are dispatched with an empty tool allowlist.
+
+The Minecraft 26.3 candidate remains **UNQUALIFIED**. Development verification
+on 2026-12-05 passed Gradle `check`, 581 Java tests, 220 companion tests, the
+390-class server-only verifier, and packaging-boundary checks after five Gradle
+execution sites migrated to `ExecOperations`. Candidate/release assembly success
+is not established. An authorized online-mode server accepted an authenticated
+vanilla 26.3 client. A `/worldspeaker ask` received an actual LAN-provider answer
+at 26.7 seconds; a natural follow-up recalled that answer at 26.9 seconds.
+Both prompts used `/no_think` and requested brief answers. These are individual
+smoke observations, not general latency or conversation qualification. An earlier
+ordinary request timed out with the safe notice, and its late result was not displayed.
+
+The live integration depends on an **experimental repaired OpenClaw build**, not
+stock OpenClaw. A separate host repair addressed expired supplemental reports:
+after more than 60 seconds, the live host logged omission of one ACK and two
+progress reports, and the next genuine provider reply succeeded. Formal pinned-Linux
+qualification and host workspace/bootstrap/memory isolation remain unverified.
+Persona use remains **INACTIVE / BLOCKED** and both abilities remain unavailable.
+The previous 1.21.1 candidate's FAIL qualification evidence is historical and
+does not qualify this port.
 
 ## Optional God preset data
 
@@ -340,8 +360,8 @@ then rerun the same command. `WS-PREFLIGHT-PASS` means only that the checks that
 ran passed for those local runtime values and artifact declarations. It does not
 check the installed Fabric Loader/API, loaded OpenClaw host, or qualify a build.
 
-The selected values are Minecraft `1.21.1`, Fabric Loader `0.20.1`, Fabric API
-`0.116.17+1.21.1`, Temurin HotSpot JDK `21.0.13+9-LTS` (Eclipse Adoptium,
+The selected values are Minecraft `26.3`, Fabric Loader `0.20.1`, Fabric API
+`0.169.0+26.3`, Temurin HotSpot JDK `25.0.5.1+2-LTS` (Eclipse Adoptium,
 Linux x86-64), Node `24.22.1` and npm `11.19.1`, plus OpenClaw `2026.10.8` and
 companion `0.1.0-dev.1`. For a Java/runtime/platform mismatch, select those
 recorded executables/environment. For JAR metadata, use a fresh candidate with
@@ -349,6 +369,11 @@ those declarations; do not patch an old JAR. For companion metadata or a host
 code, use the exact companion/OpenClaw pair, then rerun preflight against the same
 intended files and executable paths. Any remaining FAIL is a stop, not a reason to
 start the server.
+
+The server build targets Java 25 with Gradle `9.8.2`, Fabric Loom `1.19.7`,
+and Minecraft's `official` namespace. Its server artifact is produced by the
+`jar` task. These pins describe the selected build contract, not verified client
+compatibility or runtime qualification.
 
 A JVM unable to load the mod bytecode or Fabric rejecting an absent/incompatible
 Minecraft/Loader/API dependency prevents Worldspeaker from initializing. Those
@@ -364,9 +389,10 @@ endpoint, secret, or diagnostic output.
 Keep administrative diagnostics in owner-only files/logs. Never relay them through
 player chat, public command feedback, or operator-player chat; players may receive
 only a brief availability notice. Repair and recheck offline before considering
-any separately authorized runtime work. The current QA decision remains FAIL:
+any separately authorized runtime work. The historical 1.21.1 QA decision remains FAIL:
 the historical candidate pair is stale and is not eligible for qualification or
-T3–T6. A fresh pinned rebuild is required first; a passing preflight does not make
-the old pair valid, prove an actual host, or qualify the rebuilt artifacts. This
-safe-handling procedure is not proof of live player/operator-player chat privacy;
-that runtime behavior remains unverified.
+T3–T6. The current Minecraft 26.3 candidate remains UNQUALIFIED and requires fresh
+artifact-bound evidence. A fresh pinned rebuild is required first; a passing
+preflight does not make the old pair valid, prove an actual host, or qualify the
+rebuilt artifacts. This safe-handling procedure is not proof of live
+player/operator-player chat privacy; that runtime behavior remains unverified.

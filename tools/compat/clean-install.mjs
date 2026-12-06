@@ -690,7 +690,8 @@ export async function inspectRuntime({ manifest, java, node, npm, environment, d
     npmExitCode: npmResult.exitCode,
   };
   const localDevelopment = (environment?.WORLDSPEAKER_LOCAL_DEVELOPMENT ?? process.env.WORLDSPEAKER_LOCAL_DEVELOPMENT) === 'true';
-  const javaMajorOk = typeof facts.javaRuntimeVersion === 'string' && facts.javaRuntimeVersion.startsWith('21.');
+  const javaMajorOk = typeof facts.javaRuntimeVersion === 'string' &&
+    Number(facts.javaRuntimeVersion.match(/^\d+/u)?.[0]) === manifest.target.java.major;
   const javaOk = localDevelopment
     ? javaMajorOk
     : facts.platform === 'linux/x64' &&
@@ -769,7 +770,7 @@ function workdirPathFailure(error, kind) {
 }
 
 export function validateManifestPins(manifest) {
-  if (manifest?.schemaVersion !== 1 || manifest.deploymentId !== 'mc1211-fabric-r01' || manifest.target?.minecraft !== '1.21.1' ||
+  if (manifest?.schemaVersion !== 1 || manifest.deploymentId !== 'mc263-fabric-r01' || manifest.target?.minecraft !== '26.3' ||
       manifest.target?.selection !== 'selected' || manifest.qualification?.state !== 'unqualified' ||
       manifest.availableFeatures?.length !== 0 || manifest.target?.serverOnly !== true || !manifest.upstreamArtifacts?.minecraftServerSha1 ||
       !manifest.installationTools?.fabricInstaller || !manifest.runtimeDependencies?.fabricLoader || !manifest.runtimeDependencies?.fabricApi ||

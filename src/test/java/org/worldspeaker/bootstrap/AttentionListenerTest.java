@@ -1,7 +1,7 @@
 package org.worldspeaker.bootstrap;
 
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.level.ServerPlayer;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -25,7 +25,7 @@ class AttentionListenerTest {
         assertEquals(0, access.conversationReads);
 
         access.calls.clear();
-        AttentionListener.createDimensionCallback(access).afterChangeWorld(null, null, null);
+        AttentionListener.createDimensionCallback(access).afterChangeLevel(null, null, null);
         assertEquals(List.of("monotonic", "wall", "active-epoch"), access.calls);
         assertEquals(0, access.conversationReads);
 
@@ -65,7 +65,7 @@ class AttentionListenerTest {
         @Override public Object activeEpoch() { calls.add("active-epoch"); return epoch; }
         @Override public boolean isCurrentEpoch(Object candidate) { calls.add("epoch-current"); return false; }
         @Override public boolean ownsServer(Object candidate, MinecraftServer server) { calls.add("owns-server"); return false; }
-        @Override public MinecraftServer currentServer(Object candidate, ServerPlayerEntity player) {
+        @Override public MinecraftServer currentServer(Object candidate, ServerPlayer player) {
             calls.add("current-server");
             return null;
         }

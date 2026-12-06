@@ -40,6 +40,13 @@ export function registerPublicActivation(api: OpenClawPluginApi): void {
   api.lifecycle.onDispose?.(() => owner.retire());
   api.registerGatewayMethod('worldspeaker.public.activate', async (call) => {
     const { params, respond } = call;
+    const stopOwnedChannel = async () => {
+      // Host stops are account-wide. A retired operation must not stop the
+      // successor; keep the ownership check and stop invocation synchronous.
+      try { owner.assertCurrent(); } catch { return; }
+      owner.stop();
+      await call.context.stopChannel('worldspeaker', 'default');
+    };
     try {
       const assertCaller = () => {
         owner.assertCurrent();
@@ -132,8 +139,7 @@ export function registerPublicActivation(api: OpenClawPluginApi): void {
           assertCurrent();
           return Object.freeze({ operationId: input.operationId, status: 'listening', sessionKey: target.sessionKey });
         })().catch(async (error: unknown) => {
-          owner.stop();
-          await call.context.stopChannel('worldspeaker', 'default');
+          await stopOwnedChannel();
           throw error;
         });
         operation = { fingerprint, promise };
@@ -141,8 +147,7 @@ export function registerPublicActivation(api: OpenClawPluginApi): void {
       const result = await operation.promise;
       assertCaller();
       try { await revalidate!(); } catch (error) {
-        owner.stop();
-        await call.context.stopChannel('worldspeaker', 'default');
+        await stopOwnedChannel();
         throw error;
       }
       assertCaller();

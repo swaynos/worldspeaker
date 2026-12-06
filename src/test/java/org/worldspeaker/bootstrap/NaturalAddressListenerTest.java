@@ -1,7 +1,6 @@
 package org.worldspeaker.bootstrap;
 
 import com.mojang.brigadier.CommandDispatcher;
-import net.minecraft.server.network.ServerPlayerEntity;
 import org.junit.jupiter.api.Test;
 import org.worldspeaker.compat.CompanionConfig;
 import org.worldspeaker.compat.ConfiguredBinding;
@@ -18,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import net.minecraft.server.level.ServerPlayer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -343,13 +343,13 @@ class NaturalAddressListenerTest {
     void realCommandRegistrationAndNaturalCallbackUseTheSameIngressAndPreserveTheirOwnCaptureTimes() throws Exception {
         TestAccess access = new TestAccess(config(List.of()));
         access.clock.set(10_000);
-        CommandDispatcher<ServerPlayerEntity> dispatcher = new CommandDispatcher<>();
+        CommandDispatcher<ServerPlayer> dispatcher = new CommandDispatcher<>();
         AskCommand.register(dispatcher, new AskCommand.Access<>() {
             @Override public InteractionIngress.Captured capture() {
                 return InteractionIngress.Captured.capture(access.clock::getAndIncrement, InteractionIngress.Origin.COMMAND);
             }
 
-            @Override public int execute(ServerPlayerEntity source, String input, InteractionIngress.Route route,
+            @Override public int execute(ServerPlayer source, String input, InteractionIngress.Route route,
                                          String text, InteractionIngress.Captured captured) {
                 return InteractionIngress.execute(captured, source, input, route, text, access.port);
             }
@@ -530,7 +530,7 @@ class NaturalAddressListenerTest {
             port.facts = sourceFacts;
         }
 
-        @Override public InteractionIngress.Captured capture(net.minecraft.network.message.SignedMessage message,
+        @Override public InteractionIngress.Captured capture(net.minecraft.network.chat.PlayerChatMessage message,
                                                               InteractionIngress.Origin origin) {
             return nextCapture == null ? NaturalAddressListener.Access.super.capture(message, origin) : nextCapture;
         }
@@ -542,7 +542,7 @@ class NaturalAddressListenerTest {
             calls.add("epoch-current");
             return candidate == epoch && epochCurrent;
         }
-        @Override public Object currentServer(Object candidate, ServerPlayerEntity sender) {
+        @Override public Object currentServer(Object candidate, ServerPlayer sender) {
             calls.add("server");
             serverReads.incrementAndGet();
             return isCurrentEpoch(candidate) ? server : null;
@@ -552,7 +552,7 @@ class NaturalAddressListenerTest {
             return isCurrentEpoch(candidate) ? port.config : null;
         }
         @Override public InteractionIngress.SourceFacts resolveSender(Object candidate, Object currentServer,
-                                                                      ServerPlayerEntity sender) {
+                                                                      ServerPlayer sender) {
             calls.add("source");
             clock.addAndGet(simulatedWorkNanos);
             // Synthetic source facts from this fake access port are not production player authentication.
@@ -588,7 +588,7 @@ class NaturalAddressListenerTest {
                 }
             };
         }
-        @Override public InteractionIngress.Port<ServerPlayerEntity> ingress(Object candidate, Object currentServer) {
+        @Override public InteractionIngress.Port<ServerPlayer> ingress(Object candidate, Object currentServer) {
             calls.add("ingress");
             return isCurrentEpoch(candidate) && currentServer == server ? port : null;
         }
@@ -618,23 +618,23 @@ class NaturalAddressListenerTest {
                     "minecraft:overworld", epoch, 7, 3);
         }
 
-        @Override public boolean isOrdinaryChat(net.minecraft.network.message.MessageType.Parameters params) {
+        @Override public boolean isOrdinaryChat(net.minecraft.network.chat.ChatType.Bound params) {
             calls.add("chat-type");
             return ordinaryChat;
         }
-        @Override public boolean hasSignature(net.minecraft.network.message.SignedMessage message) {
+        @Override public boolean hasSignature(net.minecraft.network.chat.PlayerChatMessage message) {
             calls.add("signature");
             return signed;
         }
-        @Override public UUID signedSenderId(net.minecraft.network.message.SignedMessage message) {
+        @Override public UUID signedSenderId(net.minecraft.network.chat.PlayerChatMessage message) {
             calls.add("signed-sender");
             return signedMessageSenderId;
         }
-        @Override public boolean isPassThrough(net.minecraft.network.message.SignedMessage message) {
+        @Override public boolean isPassThrough(net.minecraft.network.chat.PlayerChatMessage message) {
             calls.add("filter");
             return passThrough;
         }
-        @Override public String signedContent(net.minecraft.network.message.SignedMessage message) {
+        @Override public String signedContent(net.minecraft.network.chat.PlayerChatMessage message) {
             calls.add("signed-content");
             return signedMessageContent;
         }
@@ -672,7 +672,7 @@ class NaturalAddressListenerTest {
     private record Submission(InteractionIngress.SourceFacts source, String text,
                               InteractionIngress.Invocation invocation) {}
 
-    private static final class TestIngressPort implements InteractionIngress.Port<ServerPlayerEntity> {
+    private static final class TestIngressPort implements InteractionIngress.Port<ServerPlayer> {
         private final CompanionConfig config;
         private final AtomicLong clock;
         private final TickMetrics metrics = new TickMetrics();
@@ -689,8 +689,8 @@ class NaturalAddressListenerTest {
             this.scheduler = new FirstReplyScheduler(clock::get, System::currentTimeMillis);
         }
 
-        @Override public InteractionIngress.SourceFacts resolve(ServerPlayerEntity source) { return facts; }
-        @Override public InteractionIngress.SourceFacts resolve(ServerPlayerEntity source, String input) { return facts; }
+        @Override public InteractionIngress.SourceFacts resolve(ServerPlayer source) { return facts; }
+        @Override public InteractionIngress.SourceFacts resolve(ServerPlayer source, String input) { return facts; }
         @Override public CompanionConfig config() { return config; }
         @Override public TickMetrics metrics() { return metrics; }
         @Override public FirstReplyScheduler firstReplyScheduler() { return scheduler; }
@@ -717,7 +717,7 @@ class NaturalAddressListenerTest {
             return InteractionIngress.Port.super.submitPlayerDisposition(source, message, characterMessage,
                     characterDisplayName, requireCurrentGrant);
         }
-        @Override public boolean publishSource(ServerPlayerEntity source, String message) { return false; }
+        @Override public boolean publishSource(ServerPlayer source, String message) { return false; }
 
         private int drainAllDispositions() {
             int total = 0;

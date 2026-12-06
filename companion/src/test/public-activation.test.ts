@@ -99,10 +99,10 @@ async function fixture(store: Store = new Map(), bindSource = true) {
       return new Map([['default', { status: 'handed-off' }]]);
     },
   };
-  const invoke = async (params: Record<string, unknown>, authorized = true) => {
+  const invoke = async (params: Record<string, unknown>, authorized = true, hostContext = context) => {
     let response: { ok: boolean; value: unknown } | undefined;
     await handler({
-      params, context,
+      params, context: hostContext,
       client: { connect: { role: 'operator', scopes: authorized ? ['operator.admin'] : ['operator.read'] } },
       hasCurrentClientAuthority: () => authorized,
       signal: new AbortController().signal,
@@ -209,6 +209,54 @@ test('new registration cannot resume an earlier generation, even with same opera
     assert.equal(store.size, 1);
   } finally { await next.cleanup(); }
 });
+
+for (const enrollment of ['resolves', 'rejects'] as const) {
+  test(`retired activation whose enrollment ${enrollment} cannot stop its successor`, async () => {
+    const first = await fixture();
+    let next: Awaited<ReturnType<typeof fixture>> | undefined;
+    let activeContext = first.context;
+    // The host routes account-wide calls to the current registration, including
+    // calls made through a predecessor's retained RPC context.
+    const hostContext = {
+      stopChannel: () => activeContext.stopChannel(),
+      startChannel: () => activeContext.startChannel(),
+    };
+    let entered!: () => void;
+    const enrolling = new Promise<void>((resolve) => { entered = resolve; });
+    let release!: () => void;
+    const suspended = new Promise<void>((resolve) => { release = resolve; });
+    first.admitHook(async () => {
+      entered();
+      await suspended;
+      if (enrollment === 'rejects') throw new Error('enrollment failed');
+    });
+    const request = input();
+    const pending = first.invoke(request, true, hostContext);
+    try {
+      await enrolling;
+      next = await fixture();
+      activeContext = next.context;
+      const successorRequest = input();
+      assert.equal((await next.invoke(successorRequest, true, hostContext)).ok, true);
+      const successorCounts = next.counts();
+      assert.deepEqual(successorCounts, { enrollments: 1, starts: 1, stops: 1 });
+
+      release();
+      assert.equal((await pending).ok, false);
+      assert.deepEqual(next.counts(), successorCounts, 'retired cleanup must not stop the current account');
+      assert.equal((await next.invoke(successorRequest, true, hostContext)).ok, true,
+        'successor must remain running after predecessor failure');
+      assert.equal((await first.invoke(request, true, hostContext)).ok, false);
+      assert.deepEqual(first.counts(), { enrollments: 1, starts: 0, stops: 1 });
+      assert.deepEqual(next.counts(), successorCounts, 'retired activation must not replay');
+    } finally {
+      release();
+      await pending;
+      await first.cleanup();
+      await next?.cleanup();
+    }
+  });
+}
 
 test('activation refuses missing public capability before enrollment and does not retry after later binding', async () => {
   const f = await fixture();

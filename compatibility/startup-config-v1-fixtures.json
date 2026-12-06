@@ -15,8 +15,8 @@
         "companion": {
           "bindHost": "127.0.0.1",
           "port": 18473,
-          "deploymentId": "mc1211-fabric-r01",
-          "manifestSha256": "457fe9b912b93745283c95d176f89f8b4b5cf33c831dd186fa6cd596cb2b6ed7"
+          "deploymentId": "mc263-fabric-r01",
+          "manifestSha256": "ddd341e1f800fcb64c159c32a4ff6b3a82e667691896e0acb5e957b8410a9197"
         },
         "abilityPolicy": { "schemaVersion": 1, "revision": 0, "grants": [], "denials": [], "protection": {} },
         "credentialFile": "/private/example/worldspeaker-credential.txt"
@@ -37,8 +37,8 @@
         "companion": {
           "bindHost": "127.0.0.1",
           "port": 18473,
-          "deploymentId": "mc1211-fabric-r01",
-          "manifestSha256": "457fe9b912b93745283c95d176f89f8b4b5cf33c831dd186fa6cd596cb2b6ed7"
+          "deploymentId": "mc263-fabric-r01",
+          "manifestSha256": "ddd341e1f800fcb64c159c32a4ff6b3a82e667691896e0acb5e957b8410a9197"
         },
         "abilityPolicy": {
           "schemaVersion": 1,
@@ -73,8 +73,8 @@
         "companion": {
           "bindHost": "127.0.0.1",
           "port": 18473,
-          "deploymentId": "mc1211-fabric-r01",
-          "manifestSha256": "457fe9b912b93745283c95d176f89f8b4b5cf33c831dd186fa6cd596cb2b6ed7"
+          "deploymentId": "mc263-fabric-r01",
+          "manifestSha256": "ddd341e1f800fcb64c159c32a4ff6b3a82e667691896e0acb5e957b8410a9197"
         },
         "abilityPolicy": {
           "schemaVersion": 1,
