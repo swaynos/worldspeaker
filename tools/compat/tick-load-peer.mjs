@@ -394,7 +394,7 @@ function progressContent(progress) {
 
 function isSafeProgressText(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 2048 &&
-    value.startsWith('[Worldspeaker] ') && /[\p{L}\p{N}\p{P}\p{S}]/u.test(value) &&
+    /[\p{L}\p{N}\p{P}\p{S}]/u.test(value) &&
     !/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u00a7\u00ad\u034f\u115f-\u1160\u17b4-\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufff8\p{Cf}]/u.test(value);
 }
 

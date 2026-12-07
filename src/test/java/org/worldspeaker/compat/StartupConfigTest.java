@@ -34,6 +34,28 @@ class StartupConfigTest {
     @TempDir Path temporaryDirectory;
 
     @Test
+    void progressCorpusUsesActualPrivateStartupAdmissionAndExactTemplates() throws Exception {
+        JsonObject corpus = JsonParser.parseString(Files.readString(Path.of("compatibility/progress-policy-v1-corpus.json"))).getAsJsonObject();
+        for (JsonElement item : corpus.getAsJsonArray("cases")) {
+            var entry = item.getAsJsonObject();
+            Path bootstrap = StartupConfigTestFiles.createPrivate(temporaryDirectory, Map.of());
+            Path path = bundlePath(bootstrap);
+            JsonObject bundle = parsedBundle(path);
+            bundle.getAsJsonObject("server").add("progress", entry.get("progress"));
+            writeBundle(path, new GsonBuilder().serializeNulls().create().toJson(bundle).getBytes(StandardCharsets.UTF_8));
+            if (entry.get("valid").getAsBoolean()) {
+                ProgressPolicy policy = StartupConfig.load(bootstrap).serverConfig().progressPolicy();
+                var raw = entry.getAsJsonObject("progress");
+                if (raw.has("message")) assertEquals(raw.get("message").getAsString(), policy.message());
+                if (raw.has("enabled")) assertEquals(raw.get("enabled").getAsBoolean(), policy.enabled());
+                if (raw.has("maxNotices")) assertEquals(raw.get("maxNotices").getAsInt(), policy.maxNotices());
+            } else {
+                assertThrows(IOException.class, () -> StartupConfig.load(bootstrap), entry.get("id").getAsString());
+            }
+        }
+    }
+
+    @Test
     void loadsActualBootstrapBundleAndCredentialAsAnExactImmutableDenyAllSnapshot() throws Exception {
         Path bootstrap = StartupConfigTestFiles.createPrivate(temporaryDirectory, Map.of());
         Path bundlePath = bundlePath(bootstrap);

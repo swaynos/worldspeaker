@@ -67,18 +67,18 @@ class CompanionConfigTest {
         CompanionConfig config = load(template);
 
         assertEquals(template, config.acknowledgementTemplate());
-        assertEquals("[Worldspeaker] Archivist: こんにちは, TestPlayer! 🙂",
+        assertEquals("Archivist: こんにちは, TestPlayer! 🙂",
                     VanillaDialogue.renderAcknowledgement(config.acknowledgementTemplate(), "TestPlayer", "Archivist"));
         String controlsTemplate = "first\n{player}\tready";
         assertEquals(controlsTemplate, load(controlsTemplate).acknowledgementTemplate());
-        assertEquals("[Worldspeaker] Archivist: first TestPlayer ready",
+        assertEquals("Archivist: first TestPlayer ready",
                     VanillaDialogue.renderAcknowledgement(controlsTemplate, "TestPlayer", "Archivist"));
         assertEquals(256, load("é".repeat(256)).acknowledgementTemplate().length());
         assertThrows(CompanionConfig.InvalidAcknowledgementTemplateException.class,
                 () -> load("é".repeat(257)));
 
         String joinedEmojiTemplate = "Hello 👩‍🚀, {player}";
-        assertEquals("[Worldspeaker] Archivist: Hello 👩‍🚀, TestPlayer",
+        assertEquals("Archivist: Hello 👩‍🚀, TestPlayer",
                 VanillaDialogue.renderAcknowledgement(load(joinedEmojiTemplate).acknowledgementTemplate(),
                         "TestPlayer", "Archivist"));
     }

@@ -174,7 +174,11 @@ test('player instructions, generated server requirements, and packaged links agr
   assert.match(guide, /Mandatory dialogue-freshness checks remain active even when optional\s+attention is disabled/);
   assert.doesNotMatch(guide, /no\s+follow-up window\s+is implemented/i);
   assert.match(guide, /only to the requesting player's\s+current connection/);
-  assert.match(guide, /`\[Worldspeaker\] <name>:`/);
+  assert.match(guide, /`<name>:`/);
+  assert.match(guide, /Character speech has no product\s+prefix/);
+  assert.match(guide, /Help and command errors retain the `\[Worldspeaker\]` label/);
+  assert.match(guide, /`server\.progress`/);
+  assert.match(guide, /`enabled: false` or `maxNotices: 0`/);
   assert.match(guide, /non-overlay system chat/);
   assert.match(guide, /both unavailable/);
   assert.match(guide, /selected and unqualified/);

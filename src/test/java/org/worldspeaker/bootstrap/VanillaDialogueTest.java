@@ -25,7 +25,7 @@ class VanillaDialogueTest {
     void acknowledgementUsesConfiguredUnicodeTextWithoutReplacingItWithADefault() {
         String rendered = VanillaDialogue.renderAcknowledgement("你好, {player}! 🙂", "TestPlayer", "Test Character");
 
-        assertEquals("[Worldspeaker] Test Character: 你好, TestPlayer! 🙂", rendered);
+        assertEquals("Test Character: 你好, TestPlayer! 🙂", rendered);
         assertNotEquals("[Worldspeaker] I have your request.", rendered);
         assertTrue(VanillaDialogue.isUsableAcknowledgementTemplate("你好, {player}! 🙂"));
     }
@@ -87,9 +87,9 @@ class VanillaDialogueTest {
         assertFalse(VanillaDialogue.isValidCharacterDisplayName("👩‍🚀"),
                 "joined emoji are visible output but are not accepted as natural-address names");
         assertTrue(VanillaDialogue.isValidCharacterDisplayName("ب\u064e"));
-        assertEquals("[Worldspeaker] Astronomer: 👩‍🚀",
+        assertEquals("Astronomer: 👩‍🚀",
                 VanillaDialogue.renderCharacterLine("Astronomer", "👩‍🚀"));
-        assertEquals("[Worldspeaker] Astronomer: Hello 👩‍🚀, TestPlayer",
+        assertEquals("Astronomer: Hello 👩‍🚀, TestPlayer",
                 VanillaDialogue.renderAcknowledgement("Hello 👩‍🚀, {player}", "TestPlayer", "Astronomer"));
     }
 
@@ -98,7 +98,7 @@ class VanillaDialogueTest {
         String rendered = VanillaDialogue.renderAcknowledgement("{player}", "🙂".repeat(3000), "Test Character");
 
         assertTrue(rendered.length() <= VanillaDialogue.MAX_RENDERED_LENGTH);
-        assertTrue(rendered.startsWith(VanillaDialogue.LABEL));
+        assertTrue(rendered.startsWith("Test Character: "));
         assertFalse(Character.isHighSurrogate(rendered.charAt(rendered.length() - 1)));
     }
 
@@ -119,8 +119,8 @@ class VanillaDialogueTest {
     }
 
     @Test
-    void characterEnvelopeKeepsTheFixedWorldspeakerOriginAndCannotMakeAnEmptyBodyValid() {
-        assertEquals("[Worldspeaker] Archivist: hello",
+    void characterEnvelopeUsesOnlyTheNameAndCannotMakeAnEmptyBodyValid() {
+        assertEquals("Archivist: hello",
                 VanillaDialogue.renderCharacterLine("Archivist", "hello"));
         assertEquals("", VanillaDialogue.renderCharacterLine("Archivist", ""));
         assertEquals("", VanillaDialogue.renderCharacterLine("Archivist", "\u202e"));
@@ -135,25 +135,25 @@ class VanillaDialogueTest {
 
     @Test
     void plainAndBracketedCharacterEnvelopesAreExactLiteralOrigins() {
-        assertEquals("[Worldspeaker] Archivist: hello",
+        assertEquals("Archivist: hello",
                 VanillaDialogue.renderCharacterLine("Archivist", "hello", CharacterChatStyle.PLAIN));
-        assertEquals("[Worldspeaker] [Archivist]: hello",
+        assertEquals("[Archivist]: hello",
                 VanillaDialogue.renderCharacterLine("Archivist", "hello", CharacterChatStyle.BRACKETED));
-        assertEquals("[Worldspeaker] [Archivist]: Hello Tester",
+        assertEquals("[Archivist]: Hello Tester",
                 VanillaDialogue.renderAcknowledgement("Hello {player}", "Tester", "Archivist",
                         CharacterChatStyle.BRACKETED));
         assertEquals("", VanillaDialogue.renderCharacterLine("Archivist", "hello", null));
         assertEquals("", VanillaDialogue.renderCharacterLine("Archivist", "", CharacterChatStyle.BRACKETED));
-        assertEquals("[Worldspeaker] [@a /op]: {\"text\":\"literal\"}",
+        assertEquals("[@a /op]: {\"text\":\"literal\"}",
                 VanillaDialogue.renderCharacterLine("@a /op", "{\"text\":\"literal\"}", CharacterChatStyle.BRACKETED),
-                "accepted names and command/JSON-looking content stay inert literal data under the fixed origin");
+                "accepted names and command/JSON-looking content stay inert literal server system chat");
     }
 
     @Test
     void bracketedLongestNameAndCompleteMaximumAnswerFitWithoutTruncation() {
         String name = "A".repeat(NaturalAddressParser.MAX_CONFIGURED_NAME_LENGTH);
         String body = "x".repeat(VanillaDialogue.MAX_COMPLETED_ANSWER_LENGTH);
-        String expected = "[Worldspeaker] [" + name + "]: " + body;
+        String expected = "[" + name + "]: " + body;
         String rendered = VanillaDialogue.renderCharacterLine(name, body, CharacterChatStyle.BRACKETED);
 
         assertEquals(expected, rendered);
@@ -176,8 +176,8 @@ class VanillaDialogueTest {
     void characterEnvelopeUsesTheFull2048UnitCapWithoutSplittingAstralText() {
         String rendered = VanillaDialogue.renderCharacterLine("Archivist", "🙂".repeat(3000));
 
-        assertEquals(VanillaDialogue.MAX_RENDERED_LENGTH, rendered.length());
-        assertTrue(rendered.startsWith("[Worldspeaker] Archivist: "));
+        assertEquals(VanillaDialogue.MAX_RENDERED_LENGTH - 1, rendered.length());
+        assertTrue(rendered.startsWith("Archivist: "));
         assertFalse(Character.isHighSurrogate(rendered.charAt(rendered.length() - 1)));
     }
 

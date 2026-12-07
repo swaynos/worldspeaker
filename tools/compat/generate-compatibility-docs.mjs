@@ -235,10 +235,12 @@ guard is implemented. Before a binding change, stop the service, back up and
 reconcile any relevant external state, and explicitly authorize any migration.
 Never copy grants, pending work, outcomes, or history by name similarity.
 
-Character publications use literal vanilla system-chat text with the permanent
-\`[Worldspeaker]\` origin. The restart-only \`server.characterChatStyle\` setting accepts
-exactly \`plain\` (default), rendering \`[Worldspeaker] Name: body\`, or \`bracketed\`,
-rendering \`[Worldspeaker] [Name]: body\`. Blank, unknown, or malformed values
+Character publications use literal vanilla system-chat text, not signed player chat.
+The restart-only \`server.characterChatStyle\` setting accepts
+exactly \`plain\` (default), rendering \`Name: body\`, or \`bracketed\`,
+rendering \`[Name]: body\`. Character speech has no product prefix.
+Generic administrative help and diagnostics retain \`[Worldspeaker]\`.
+Blank, unknown, or malformed values
 reject the entire startup configuration with a private, value-free diagnostic;
 no fallback style is applied. This setting changes no identity, authority, route,
 or conversation context.
@@ -304,9 +306,10 @@ Only a complete, deliberate, safe text final is eligible as a character answer.
 Unsafe, invisible-only, partial, tool/status, or supplemental output is not
 published as a completed answer; accepted final text is capped at 1,980 UTF-16
 units and is rejected rather than truncated. Longer work may receive at most three
-fixed queued/awaiting-answer notices under existing server work limits: one queued
-notice may start 10 seconds after capture, and active notices may start at 10 and
-20 seconds after forwarding, only while the request remains live. A notice does
+configurable queued/awaiting-answer notices under existing server work limits. By default,
+one queued notice may start 10 seconds after capture, and active notices may start at 10 and
+20 seconds after forwarding. Configure text, timing, notice count, or disable notices
+with \`server.progress\`; notices are sent only while the request remains live. A notice does
 not claim model/tool activity and is not a completed answer. Actual client display
 and live provider behavior remain unqualified.
 
@@ -386,12 +389,51 @@ applying it.
 
 \`server.characterChatStyle\` is optional and defaults to \`plain\`. The only accepted
 exact values are \`plain\` and \`bracketed\`; the latter adds brackets around the
-configured character name while retaining the fixed \`[Worldspeaker]\` origin.
+configured character name. Character speech omits the \`[Worldspeaker]\` product prefix.
 The setting is immutable for the active server epoch and applies only after a
 restart. Invalid values reject the full snapshot and are reported privately
 without echoing the value. It affects only literal character ACK, progress,
 answer, failure, and character-disposition messages; generic Worldspeaker service
 notices keep their fixed envelope.
+
+### Configurable progress notices
+
+The optional restart-only \`server.progress\` object controls notices independently
+of the initial \`server.acknowledgementTemplate\`. Both peers validate the same
+startup bytes. Install the matching mod and companion together; an old companion
+does not admit the new configuration or unprefixed progress contract.
+
+Example:
+
+\`\`\`json
+"progress": {
+  "enabled": true,
+  "message": "I'm working on your answer.",
+  "queuedMessage": "Your request is queued.",
+  "contextBlockedMessage": "Waiting for earlier context.",
+  "firstDelaySeconds": 10,
+  "repeatIntervalSeconds": 10,
+  "maxNotices": 1
+}
+\`\`\`
+
+Set \`enabled\` to false or \`maxNotices\` to 0 to disable progress notices.
+Delays are whole seconds from 1 to 30. The first queued notice is measured
+from capture; the first awaiting-answer notice is measured from forwarding.
+Later awaiting-answer notices use the repeat interval. The total attempt limit
+is 0..3, with hard ceilings of one queued and two awaiting-answer notices.
+Missed/failed opportunities consume the limit and are never replayed.
+The first terminal result suppresses further notices.
+This policy never extends the request's execution deadline.
+
+Each message is exact, visible safe text up to 256 UTF-16 units; optional
+\`{player}\` is substituted literally. Newlines, formatting codes, unknown
+placeholders, malformed types, out-of-range values, and unknown fields are rejected.
+Omitted fields retain the legacy defaults: enabled, 10-second delays, three total
+attempts, and separate queued, awaiting-answer, and blocked-context wording.
+The text is operator-authored status prose, not model-generated content.
+Use wording that does not assert unobserved model or tool activity.
+The schema requires the \`worldspeakerProgressMessage\` semantic vocabulary.
 
 Public reply-body category, default-ignorable, pictographic, and joining-context
 classification uses the shared generated Unicode 15.0.0 tables (data SHA-256

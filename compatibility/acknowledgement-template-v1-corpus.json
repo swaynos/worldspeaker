@@ -7,14 +7,14 @@
       "template": "Hello {player}, welcome back {player}!",
       "valid": true,
       "playerName": "Player Two",
-      "renderedLine": "[Worldspeaker] Test Character: Hello Player Two, welcome back Player Two!"
+      "renderedLine": "Test Character: Hello Player Two, welcome back Player Two!"
     },
     {
       "id": "unicode-joined-emoji-and-keycap-body",
       "template": "你好, 👩‍🚀 1️⃣ {player}",
       "valid": true,
       "playerName": "玩家👩‍🚀",
-      "renderedLine": "[Worldspeaker] Test Character: 你好, 👩‍🚀 1️⃣ 玩家👩‍🚀"
+      "renderedLine": "Test Character: 你好, 👩‍🚀 1️⃣ 玩家👩‍🚀"
     },
     {
       "id": "player-only-template-with-empty-runtime-name-has-no-fallback",

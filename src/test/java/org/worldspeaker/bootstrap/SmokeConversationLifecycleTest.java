@@ -520,7 +520,7 @@ class SmokeConversationLifecycleTest {
             harness.sendAnswer(request, "The lantern is beside the old bridge.");
             harness.tickAt(START_NANOS + 100);
 
-            assertEquals(List.of("[Worldspeaker] Archivist: The lantern is beside the old bridge."),
+            assertEquals(List.of("Archivist: The lantern is beside the old bridge."),
                     harness.game.publishedLines());
             assertTrue(invocation.firstReplySlot().hasFirstPublication());
             assertEquals(1, harness.metrics.countersSnapshot()[TickMetrics.Counter.ANSWERS_DELIVERED.ordinal()]);
@@ -544,7 +544,7 @@ class SmokeConversationLifecycleTest {
     @Test
     void bracketedStyleSurvivesActualIngressAckProgressFinalFailureAndTerminalDisposition() throws Exception {
         String displayName = "A".repeat(NaturalAddressParser.MAX_CONFIGURED_NAME_LENGTH);
-        String prefix = "[Worldspeaker] [" + displayName + "]: ";
+        String prefix = "[" + displayName + "]: ";
         try (Harness harness = new Harness(30, false, CharacterChatStyle.BRACKETED, displayName)) {
             InteractionIngress.Invocation invocation = harness.admit("A bracketed style lifecycle");
             harness.tickAt(START_NANOS);
@@ -585,7 +585,7 @@ class SmokeConversationLifecycleTest {
             harness.tickAt(progressAt + 1);
             assertTrue(harness.game.publishedLines().contains(prefix + maxBody),
                     "the complete 1,980-unit body is submitted with the same bracketed snapshot");
-            assertEquals(VanillaDialogue.MAX_RENDERED_LENGTH - 1,
+            assertEquals(displayName.length() + 4 + maxBody.length(),
                     (prefix + maxBody).length(), "the maximum safe body is not truncated to fill the outer cap");
 
             long failureStart = progressAt + 2;
@@ -637,7 +637,7 @@ class SmokeConversationLifecycleTest {
             harness.sendAnswer(request, "A late final must not win.");
             harness.tickAt(exactExpiry);
 
-            assertEquals(List.of("[Worldspeaker] Archivist: I couldn't complete that request in time."),
+            assertEquals(List.of("Archivist: I couldn't complete that request in time."),
                     harness.game.publishedLines());
             assertTrue(harness.awaitFrame("dialogue.cancel") != null,
                     "expiry submits a local cancel frame without claiming the provider stopped");
@@ -1101,7 +1101,7 @@ class SmokeConversationLifecycleTest {
             assertEquals(1, harness.socket.sendCount("dialogue.request"));
             assertEquals(1, harness.metrics.countersSnapshot()[TickMetrics.Counter.REQUESTS_ADMITTED.ordinal()]);
             assertEquals(1, harness.metrics.countersSnapshot()[TickMetrics.Counter.ANSWERS_DELIVERED.ordinal()]);
-            assertEquals(List.of("[Worldspeaker] Archivist: The original accepted request still completes."),
+            assertEquals(List.of("Archivist: The original accepted request still completes."),
                     harness.game.publishedLines());
         }
     }
@@ -1117,7 +1117,7 @@ class SmokeConversationLifecycleTest {
             before.sendAnswer(request, "One nanosecond remained.");
             before.tickAt(deadline - 1);
 
-            assertEquals(List.of("[Worldspeaker] Archivist: One nanosecond remained."),
+            assertEquals(List.of("Archivist: One nanosecond remained."),
                     before.game.publishedLines());
             assertEquals(1, before.metrics.countersSnapshot()[TickMetrics.Counter.ANSWERS_DELIVERED.ordinal()]);
         }
@@ -1260,8 +1260,8 @@ class SmokeConversationLifecycleTest {
             harness.tickAt(START_NANOS + TimeUnit.SECONDS.toNanos(10));
 
             assertEquals(List.of(
-                    "[Worldspeaker] Archivist: Hello Tester",
-                    "[Worldspeaker] Archivist: The complete answer won the tick."), harness.game.publishedLines());
+                    "Archivist: Hello Tester",
+                    "Archivist: The complete answer won the tick."), harness.game.publishedLines());
             assertEquals(0, harness.socket.sendCount("dialogue.progress"),
                     "the answer entered after the deadline scan but before the real progress port claim");
             assertEquals(1, harness.metrics.countersSnapshot()[TickMetrics.Counter.ANSWERS_DELIVERED.ordinal()]);
@@ -1382,7 +1382,7 @@ class SmokeConversationLifecycleTest {
             long firstReplyAt = START_NANOS + TimeUnit.MILLISECONDS.toNanos(750);
             harness.tickAt(firstReplyAt);
             FakeSocket.SendCompletion acknowledgement = harness.awaitSend("dialogue.ack");
-            assertEquals(List.of("[Worldspeaker] Archivist: Hello Tester", "[Worldspeaker] Archivist: Hello Tester"),
+            assertEquals(List.of("Archivist: Hello Tester", "Archivist: Hello Tester"),
                     harness.game.publishedLines(), "both local acknowledgements are visible before context failure");
             String firstPublicationId = firstInvocation.firstReplySlot().publicationId();
 
@@ -1399,10 +1399,10 @@ class SmokeConversationLifecycleTest {
             harness.tickAt(failureAt + 1);
 
             assertEquals(List.of(
-                    "[Worldspeaker] Archivist: Hello Tester",
-                    "[Worldspeaker] Archivist: Hello Tester",
-                    "[Worldspeaker] Archivist: I delivered the acknowledgement locally, but could not add it to the conversation. Further requests are stopped to avoid missing context.",
-                    "[Worldspeaker] Archivist: I stopped this request because earlier delivery context could not be added to the conversation."),
+                    "Archivist: Hello Tester",
+                    "Archivist: Hello Tester",
+                    "Archivist: I delivered the acknowledgement locally, but could not add it to the conversation. Further requests are stopped to avoid missing context.",
+                    "Archivist: I stopped this request because earlier delivery context could not be added to the conversation."),
                     harness.game.publishedLines(), "the pending ACK completion is drained before obsolete retirement and queued slots remain ordered");
             assertEquals(1, harness.metrics.countersSnapshot()[TickMetrics.Counter.ACK_CONTEXT_FAILURES.ordinal()]);
             assertEquals(1, harness.socket.sendCount("dialogue.request"), "neither old nor queued work is replayed after reconnect");
@@ -1475,7 +1475,7 @@ class SmokeConversationLifecycleTest {
             harness.gate.disconnected();
 
             harness.tickAt(START_NANOS);
-            assertEquals(List.of("[Worldspeaker] Archivist: " + SmokeOutageRetirement.TERMINAL_TEXT),
+            assertEquals(List.of("Archivist: " + SmokeOutageRetirement.TERMINAL_TEXT),
                     harness.game.publishedLines());
             assertEquals(1, harness.game.attempts().size());
             assertEquals(0, harness.socket.sendCount("dialogue.request"));
@@ -1580,7 +1580,7 @@ class SmokeConversationLifecycleTest {
             assertEquals(2, definite.game.attempts().size());
             assertEquals(FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT,
                     definite.game.attempts().get(0).result());
-            assertEquals(List.of("[Worldspeaker] Archivist: I couldn't deliver a reply right now."),
+            assertEquals(List.of("Archivist: I couldn't deliver a reply right now."),
                     definite.game.publishedLines());
             assertEquals(0, definite.socket.sendCount("dialogue.ack"), "the original ACK is not retransmitted");
         }
@@ -1603,7 +1603,7 @@ class SmokeConversationLifecycleTest {
             unknown.clock.set(firstReplyAt + 1);
             unknown.sendAnswer(request, "A later technical answer remains independently deliverable.");
             unknown.tickAt(firstReplyAt + 1);
-            assertEquals(List.of("[Worldspeaker] Archivist: A later technical answer remains independently deliverable."),
+            assertEquals(List.of("Archivist: A later technical answer remains independently deliverable."),
                     unknown.game.publishedLines());
         }
     }
@@ -1777,7 +1777,7 @@ class SmokeConversationLifecycleTest {
             harness.tickAt(deadlineNanos);
             harness.tickAt(deadlineNanos + 1);
 
-            assertEquals(List.of("[Worldspeaker] Archivist: I couldn't complete that request in time."),
+            assertEquals(List.of("Archivist: I couldn't complete that request in time."),
                     harness.game.publishedLines());
             assertEquals(0, harness.metrics.countersSnapshot()[TickMetrics.Counter.ANSWERS_DELIVERED.ordinal()]);
             harness.awaitSend("dialogue.cancel");
@@ -1798,7 +1798,7 @@ class SmokeConversationLifecycleTest {
             harness.tickAt(beforeInspectionNanos);
 
             if (shouldSubmit) {
-                assertEquals(List.of("[Worldspeaker] Archivist: The final-inspection answer."),
+                assertEquals(List.of("Archivist: The final-inspection answer."),
                         harness.game.publishedLines(), "the −1 ns control remains eligible at the protected claim gate");
                 assertEquals(1, harness.metrics.countersSnapshot()[TickMetrics.Counter.ANSWERS_DELIVERED.ordinal()]);
                 assertEquals(FirstReplyScheduler.PublicationResult.SUBMITTED,
@@ -1806,7 +1806,7 @@ class SmokeConversationLifecycleTest {
                 return;
             }
 
-            assertEquals(List.of("[Worldspeaker] Archivist: I couldn't complete that request in time."),
+            assertEquals(List.of("Archivist: I couldn't complete that request in time."),
                     harness.game.publishedLines(), "at/after the final cutoff only the safe expiry terminal is sent");
             assertEquals(1, harness.game.attempts().size(), "the expired answer never reaches the game-port send");
             assertFalse(harness.game.attempts().get(0).renderedLine().contains("The final-inspection answer."));
@@ -1845,6 +1845,39 @@ class SmokeConversationLifecycleTest {
             }
         }
         throw new AssertionError("no numeric evidence row for invocation " + invocationId);
+    }
+
+    @Test
+    void configuredProgressTextFlowsThroughRealPublicationAndWireWithoutTheProductPrefix() throws Exception {
+        for (boolean enabled : List.of(true, false)) {
+            var policy = new org.worldspeaker.compat.ProgressPolicy(enabled, "I'm working on your answer.",
+                    "Queued for {player}.", "Waiting for context.", 5, 7, 1);
+            try (Harness h = new Harness(30, false, null, true, CharacterChatStyle.PLAIN, "Zeus",
+                    null, AbilityOwnerTestMode.ISOLATED_SIMULATION, policy)) {
+                h.admit("A configurable progress request");
+                h.tickAt(START_NANOS);
+                JsonObject request = h.awaitFrame("dialogue.request");
+                long ackAt = START_NANOS + TimeUnit.MILLISECONDS.toNanos(750);
+                h.tickAt(ackAt);
+                h.awaitSend("dialogue.ack");
+                h.awaitAcknowledgementOffer();
+                h.tickAt(ackAt);
+                h.tickAt(START_NANOS + TimeUnit.SECONDS.toNanos(5));
+                if (enabled) {
+                    JsonObject frame = h.awaitFrame("dialogue.progress");
+                    assertEquals("Zeus: I'm working on your answer.", frame.getAsJsonObject("progress").get("text").getAsString());
+                    assertEquals(1, countContaining(h.game.publishedLines(), "Zeus: I'm working on your answer."));
+                } else {
+                    assertEquals(0, h.socket.sendCount("dialogue.progress"));
+                }
+                h.tickAt(START_NANOS + TimeUnit.SECONDS.toNanos(14));
+                assertTrue(h.socket.sendCount("dialogue.progress") <= 1);
+                h.sendAnswer(request, "A complete answer.");
+                h.tickAt(START_NANOS + TimeUnit.SECONDS.toNanos(15));
+                assertTrue(h.game.publishedLines().contains("Zeus: A complete answer."));
+                assertFalse(h.game.publishedLines().stream().anyMatch(s -> s.startsWith("[Worldspeaker] Zeus:")));
+            }
+        }
     }
 
     private static List<JsonObject> evidenceRows(Path evidence) throws Exception {
@@ -2021,6 +2054,14 @@ class SmokeConversationLifecycleTest {
         private Harness(int executionBudgetSeconds, boolean holdProgressSend, InvocationRateLimiter rateLimiter,
                         boolean publishIngressDispositions, CharacterChatStyle style, String displayName,
                         AbilityPolicy abilityPolicy, AbilityOwnerTestMode abilityOwnerTestMode) {
+            this(executionBudgetSeconds, holdProgressSend, rateLimiter, publishIngressDispositions, style, displayName,
+                    abilityPolicy, abilityOwnerTestMode, org.worldspeaker.compat.ProgressPolicy.defaults());
+        }
+
+        private Harness(int executionBudgetSeconds, boolean holdProgressSend, InvocationRateLimiter rateLimiter,
+                        boolean publishIngressDispositions, CharacterChatStyle style, String displayName,
+                        AbilityPolicy abilityPolicy, AbilityOwnerTestMode abilityOwnerTestMode,
+                        org.worldspeaker.compat.ProgressPolicy progressPolicy) {
             ThreadBoundary.markServerThread();
             this.rateLimiter = rateLimiter;
             this.publishIngressDispositions = publishIngressDispositions;
@@ -2028,12 +2069,13 @@ class SmokeConversationLifecycleTest {
                     ? new CompanionConfig(URI.create("ws://127.0.0.1:18473"), new byte[32], binding,
                             "Hello {player}", displayName,
                             new InteractionPolicy(Set.of(playerId, secondPlayerId, thirdPlayerId)), List.of(), 30,
-                            AttentionPolicy.disabled(), executionBudgetSeconds, style)
+                             AttentionPolicy.disabled(), executionBudgetSeconds, style, AbilityPolicy.denyAll(),
+                             "0".repeat(64), progressPolicy)
                     : new CompanionConfig(URI.create("ws://127.0.0.1:18473"), new byte[32], binding,
                             "Hello {player}", displayName,
                             new InteractionPolicy(Set.of(playerId, secondPlayerId, thirdPlayerId)), List.of(), 30,
                             AttentionPolicy.disabled(), executionBudgetSeconds, style,
-                            abilityPolicy, "0".repeat(64));
+                             abilityPolicy, "0".repeat(64), progressPolicy);
             RuntimeFacts local = new RuntimeFacts(DeploymentFacts.MINECRAFT_VERSION,
                     DeploymentFacts.FABRIC_LOADER_VERSION, DeploymentFacts.FABRIC_API_VERSION,
                     Integer.parseInt(DeploymentFacts.JAVA_MAJOR), DeploymentFacts.JAVA_VENDOR,

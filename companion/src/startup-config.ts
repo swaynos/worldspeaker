@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { lstat, open, type FileHandle } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { isValidAcknowledgementTemplate } from './acknowledgement-template.js';
+import { isSafePublicText } from './protocol-text.js';
 import { AbilityPolicyError, parseAbilityPolicy, type AbilityPolicy } from './ability-policy.js';
 import { isCanonicalConfigUuid } from './config-uuid.js';
 import { DEPLOYMENT } from './generated/deployment.js';
@@ -161,7 +162,7 @@ function parseBundle(source: string): ParsedBundle {
 function validateServerSettings(value: unknown): Readonly<Record<string, unknown>> {
   const server = object(value, 'startupBundle', 'v1Bundle');
   const required = ['endpoint', 'acknowledgementTemplate', 'characterDisplayName', 'conversationAllowedPlayers'];
-  const optional = ['characterAliases', 'followupWindowSeconds', 'executionBudgetSeconds', 'characterChatStyle', 'attention'];
+  const optional = ['characterAliases', 'followupWindowSeconds', 'executionBudgetSeconds', 'characterChatStyle', 'attention', 'progress'];
   exactWithOptional(server, [], [...required, ...optional]);
   if (!Object.hasOwn(server, 'endpoint')) throw invalid('serverEndpoint', 'strictEndpoint');
   if (!Object.hasOwn(server, 'acknowledgementTemplate')) throw invalid('serverAcknowledgement', 'acknowledgement');
@@ -185,7 +186,23 @@ function validateServerSettings(value: unknown): Readonly<Record<string, unknown
     throw invalid('serverChatStyle', 'chatStyle');
   }
   if (server.attention !== undefined) validateAttention(server.attention);
+  if (Object.hasOwn(server, 'progress')) validateProgress(server.progress);
   return deepFreeze({ ...server, ...(server.characterAliases === undefined ? {} : { characterAliases: [...configuredNames.aliases] }) });
+}
+
+function validateProgress(value: unknown): void {
+  const p = object(value, 'serverProgress', 'progressPolicy');
+  exactWithOptional(p, [], ['enabled', 'message', 'queuedMessage', 'contextBlockedMessage',
+    'firstDelaySeconds', 'repeatIntervalSeconds', 'maxNotices']);
+  if (Object.hasOwn(p, 'enabled') && typeof p.enabled !== 'boolean') throw invalid('serverProgress', 'progressPolicy');
+  for (const field of ['message', 'queuedMessage', 'contextBlockedMessage']) {
+    if (Object.hasOwn(p, field) && (typeof p[field] !== 'string' ||
+        !isValidAcknowledgementTemplate(p[field]) || !isSafePublicText(p[field] as string))) throw invalid('serverProgress', 'progressPolicy');
+  }
+  for (const field of ['firstDelaySeconds', 'repeatIntervalSeconds']) {
+    if (Object.hasOwn(p, field) && !boundedInteger(p[field], 1, 30)) throw invalid('serverProgress', 'progressPolicy');
+  }
+  if (Object.hasOwn(p, 'maxNotices') && !boundedInteger(p.maxNotices, 0, 3)) throw invalid('serverProgress', 'progressPolicy');
 }
 
 function validateAttention(value: unknown): void {

@@ -65,14 +65,41 @@ The startup bundle's restart-only `server.characterChatStyle` accepts exactly
 `plain` (the default) or `bracketed`. Character output is literal vanilla system chat:
 
 ```text
-[Worldspeaker] Archivist: body
-[Worldspeaker] [Archivist]: body
+Archivist: body
+[Archivist]: body
 ```
 
-The `[Worldspeaker]` origin is permanent. Style changes do not change the
+Character speech omits the product prefix; generic service help and diagnostics
+retain `[Worldspeaker]`. The line is still server-generated system chat, not a
+signed player message. Style changes do not change the
 character key, agent association, route, or shared context. Invalid, blank, or
 unknown values reject the entire server configuration; there is no silent style
 fallback. Names and aliases remain presentation/routing labels, not authority.
+
+The optional restart-only `server.progress` object configures waiting notices:
+
+```json
+{
+  "enabled": true,
+  "message": "I'm working on your answer.",
+  "queuedMessage": "Your request is queued.",
+  "contextBlockedMessage": "Waiting for earlier context.",
+  "firstDelaySeconds": 10,
+  "repeatIntervalSeconds": 10,
+  "maxNotices": 1
+}
+```
+
+Set `enabled: false` or `maxNotices: 0` to suppress progress notices. This does not
+disable the initial `acknowledgementTemplate` or extend the execution deadline.
+Delays are integers from 1 to 30 seconds; the total attempt limit is 0..3, with
+at most one queued and two awaiting-answer notices. Failed/missed opportunities
+consume the limit and are not replayed. Messages are safe literal templates of
+at most 256 UTF-16 units, with optional `{player}` substitution. Both startup
+loaders reject malformed values, unknown keys, controls, and unsafe formatting.
+Omission retains the legacy wording and bounded timing defaults.
+Install the matching updated mod and companion together. The authenticated frame,
+not the visible product prefix, establishes the message's integration origin.
 
 ## Strict startup configuration v1
 

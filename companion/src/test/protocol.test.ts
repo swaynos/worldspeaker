@@ -221,7 +221,7 @@ test('strict current context accepts inert observations and validates every loss
 
   const progress = {
     messageId: '00000000-0000-4000-8000-000000000079',
-    text: '[Worldspeaker] Your request has been forwarded and I am still waiting for a complete answer.',
+    text: "Zeus: I'm working on your answer.",
     dispatchedAtUnixMillis: 1_729_500_000_001,
     dispatchedAtMonotonicNanos: '1234567890123456789',
     replyAudience: { kind: 'player' as const, playerId },
@@ -232,6 +232,9 @@ test('strict current context accepts inert observations and validates every loss
     requestId, invocationId, playerId, progress,
   };
   assert.deepEqual(validateDialogueProgress(progressFrame, request), progressFrame);
+  for (const text of ['', '   ', 'Zeus: bad\nforged', 'Zeus: §cformat', 'x'.repeat(2049)]) {
+    assert.throws(() => validateDialogueProgress({ ...progressFrame, progress: { ...progress, text } }, request));
+  }
   assert.throws(() => validateDialogueProgress({ ...progressFrame, playerId: '00000000-0000-4000-8000-000000000080' }, request));
   assert.throws(() => validateDialogueProgress({ ...progressFrame, progress: { ...progress, phase: 'queued' } }, request));
 

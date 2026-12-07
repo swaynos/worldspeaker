@@ -50,9 +50,6 @@ public final class SmokeConversation implements AutoCloseable {
     private static final long FIRST_REPLY_CUTOFF_NANOS = TimeUnit.MILLISECONDS.toNanos(750);
     private static final int MAX_PENDING_GLOBAL = 16;
     private static final int MAX_PENDING_PLAYER = 2;
-    private static final String QUEUED_PROGRESS_TEXT = "I am still waiting to start your request.";
-    private static final String AWAITING_ANSWER_PROGRESS_TEXT =
-            "Your request has been forwarded and I am still waiting for a complete answer.";
     private static final String ACK_CONTEXT_FAILURE_TEXT =
             "I delivered the acknowledgement locally, but could not add it to the conversation. Further requests are stopped to avoid missing context.";
     private static final String PROGRESS_CONTEXT_FAILURE_TEXT =
@@ -341,7 +338,7 @@ public final class SmokeConversation implements AutoCloseable {
                 view.worldId(),
                 invocation.followupCandidate(), event, freshnessSnapshot, invocation.captured().conversationId(),
                 invocation.captured().replyToMessageId(), blockedAtAdmission, nextRequestOrder,
-                config.executionBudgetSeconds());
+                config.executionBudgetSeconds(), config.progressPolicy());
         InvocationRateLimiter.Charge admissionCharge = invocation.commitNewWork(metrics, () ->
                 repeatGuard.commit(repeatKey, request.requestId, capturedAtNanos, commitAtNanos));
         if (admissionCharge == InvocationRateLimiter.Charge.EVIDENCE_UNAVAILABLE) {
@@ -1559,12 +1556,12 @@ public final class SmokeConversation implements AutoCloseable {
         }
         String state = progressState(request, pending);
         String body = switch (state) {
-            case "queued" -> QUEUED_PROGRESS_TEXT;
-            case "context_blocked" -> "I am holding this request until earlier conversation context is preserved.";
-            default -> AWAITING_ANSWER_PROGRESS_TEXT;
+            case "queued" -> config.progressPolicy().queuedMessage();
+            case "context_blocked" -> config.progressPolicy().contextBlockedMessage();
+            default -> config.progressPolicy().message();
         };
-        String rendered = VanillaDialogue.renderCharacterLine(request.characterDisplayName, body,
-                request.characterChatStyle);
+        String rendered = VanillaDialogue.renderAcknowledgement(body, request.playerName,
+                request.characterDisplayName, request.characterChatStyle);
         if (rendered.isEmpty()) {
             recordProgressOutcome(request, phase, state, FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT,
                     nowNanos, null);
@@ -2777,7 +2774,8 @@ public final class SmokeConversation implements AutoCloseable {
                            long gateGeneration, long serviceGeneration, Object serviceEpoch, String dimension,
                           FollowupWindow.Candidate openingCandidate, AttributedEvent event,
                            PlayerFreshness.Snapshot freshnessSnapshot, String conversationId, String replyToMessageId,
-                             boolean blockedAtAdmission, long stableOrder, int executionBudgetSeconds) {
+                              boolean blockedAtAdmission, long stableOrder, int executionBudgetSeconds,
+                              org.worldspeaker.compat.ProgressPolicy progressPolicy) {
             this.requestId = requestId;
             this.invocationId = invocation.invocationId().toString();
             this.playerId = playerId;
@@ -2794,7 +2792,7 @@ public final class SmokeConversation implements AutoCloseable {
             this.stableOrder = stableOrder;
             this.firstPublicDispatch = invocation.firstPublicDispatch();
             this.invocation = invocation;
-            this.progress = new ConversationProgress(invocation.capturedAtNanos());
+            this.progress = new ConversationProgress(invocation.capturedAtNanos(), progressPolicy);
             this.acknowledgementLine = acknowledgementLine;
             this.characterDisplayName = characterDisplayName;
             this.characterChatStyle = Objects.requireNonNull(characterChatStyle, "characterChatStyle");

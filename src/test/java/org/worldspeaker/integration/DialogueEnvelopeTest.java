@@ -112,7 +112,7 @@ class DialogueEnvelopeTest {
     @Test
     void requestAndActiveProgressUseExactV5AttributionPhaseAndDistinctIds() {
         ConversationProgress.DialogueProgress queued = new ConversationProgress.DialogueProgress(
-                MESSAGE_ID, "[Worldspeaker] Archivist: The request is still queued.",
+                MESSAGE_ID, "Archivist: The request is still queued.",
                 1_729_500_000_001L, Long.MIN_VALUE + 1, PLAYER_ID, ConversationProgress.Phase.QUEUED);
         JsonObject request = DialogueEnvelope.request(REQUEST_ID, INVOCATION_ID,
                 event("live", "command", "Original prompt"), CONVERSATION_ID, null, null,
@@ -122,7 +122,7 @@ class DialogueEnvelopeTest {
 
         JsonObject active = DialogueEnvelope.progress(REQUEST_ID, INVOCATION_ID,
                 new ConversationProgress.DialogueProgress("00000000-0000-4000-8000-000000000040",
-                        "[Worldspeaker] Archivist: Your request has been forwarded and I am still waiting for a complete answer.",
+                        "Archivist: Your request has been forwarded and I am still waiting for a complete answer.",
                         1_729_500_000_002L, Long.MIN_VALUE + 2, PLAYER_ID, ConversationProgress.Phase.AWAITING_ANSWER));
         DialogueEnvelope.validateProgressFrame(active);
         JsonObject wrongPhase = active.deepCopy();
@@ -131,7 +131,7 @@ class DialogueEnvelopeTest {
 
         JsonObject duplicate = request.deepCopy();
         duplicate.getAsJsonArray("progressContext").get(0).getAsJsonObject().addProperty("messageId", MESSAGE_ID);
-        duplicate.add("acknowledgement", DialogueEnvelope.acknowledgement(MESSAGE_ID, "[Worldspeaker] Archivist: I have your request.",
+        duplicate.add("acknowledgement", DialogueEnvelope.acknowledgement(MESSAGE_ID, "Archivist: I have your request.",
                 1_729_500_000_000L, Long.MIN_VALUE, PLAYER_ID));
         assertThrows(IllegalArgumentException.class, () -> DialogueEnvelope.validateRequest(duplicate, PLAYER_ID, BINDING));
 

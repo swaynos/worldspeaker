@@ -116,10 +116,10 @@ public archive.
   grant access.
 - Character replies and safe notices are sent only to the requesting player's
   current connection. They are not broadcast as character messages and use the
-  server-owned `[Worldspeaker] <name>:` label in vanilla non-overlay system chat,
+  server-owned `<name>:` label in vanilla non-overlay system chat,
   not a signed message from another player. The administrator may choose the
-  bracketed name envelope `[Worldspeaker] [<name>]:` instead; the fixed origin
-  marker remains in both styles. Help and command errors remain Worldspeaker
+  bracketed name envelope `[<name>]:` instead. Character speech has no product
+  prefix. Help and command errors retain the `[Worldspeaker]` label as Worldspeaker
   guidance. If the companion is unavailable or a request cannot be served, a
   concise private notice may replace the character answer.
 - The candidate first-response path measures from the original server-side
@@ -130,13 +130,15 @@ public archive.
   an acknowledgement when service cannot be used. The 1,000 ms limit is measured
   to local connection submission, not to when it appears on your screen; live
   Fabric behavior and client display timing are not yet qualified.
- - Longer work may receive a fixed notice that it is still queued or was forwarded
+ - Longer work may receive an administrator-configured notice that it is still queued or was forwarded
    and is still awaiting a complete answer. These notices do not mean that a model
    or tool is active and are not completed answers. They are bounded by the server's
    existing work limits; actual client display timing has not been qualified. One
    queued notice may start 10 seconds after capture; active notices may start 10
-   and 20 seconds after forwarding, only while the request remains live, with at
-   most three notices total.
+   and 20 seconds after forwarding by default, only while the request remains live.
+   The administrator can configure text, delays, repetition, a lower notice limit,
+   or disable notices through `server.progress`. The hard ceiling remains three
+   notices total, with at most one queued and two awaiting-answer notices.
  - Each admitted request snapshots the administrator's finite
    `executionBudgetSeconds` setting (default 30; allowed range 1–30 seconds).
    Pending age remains a separate, fixed 15 seconds from original capture; the
@@ -267,13 +269,23 @@ Normalized duplicates and a duplicate of the display name fail configuration.
 Alias changes do not change the stable character or agent binding.
 
 `characterChatStyle` is optional and defaults to `plain`. Its exact accepted
-values are `plain`, which renders `[Worldspeaker] Archivist: body`, and
-`bracketed`, which renders `[Worldspeaker] [Archivist]: body`. The origin marker
-is permanent and the text is literal vanilla system chat; the style cannot
+values are `plain`, which renders `Archivist: body`, and
+`bracketed`, which renders `[Archivist]: body`. Character speech omits the product
+prefix and remains literal vanilla system chat, not signed player chat; the style cannot
 impersonate a player or grant authority. Blank, malformed, or unknown values
 reject the whole configuration and produce only a private value-free diagnostic.
 Like the display name and aliases, the style is restart-only and cannot change an
 active conversation snapshot.
+
+The restart-only `server.progress` object supports `enabled` (boolean), `message`,
+`queuedMessage`, `contextBlockedMessage` (safe literal templates, 1–256 UTF-16 units,
+optional `{player}`), `firstDelaySeconds` and `repeatIntervalSeconds` (integers 1–30),
+and `maxNotices` (integer 0–3). Set `enabled: false` or `maxNotices: 0` to disable
+progress notices. This does not disable the initial acknowledgement.
+First delays are measured from capture for queued work and from forwarding for
+active work. The notice count spans both phases; missed attempts consume the limit.
+No setting extends the execution deadline. Install the matching mod and companion
+and coordinate a restart after changing the startup bundle.
 
 ## Optional persona guidance (administrator setting; currently unavailable)
 

@@ -32,7 +32,8 @@ public record CompanionConfig(
         int executionBudgetSeconds,
         CharacterChatStyle characterChatStyle,
         AbilityPolicy abilityPolicy,
-        String configSetSha256) {
+        String configSetSha256,
+        ProgressPolicy progressPolicy) {
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9._:-]{1,128}");
     private static final Pattern SHA256 = Pattern.compile("[a-f0-9]{64}");
     public static final int MAX_CHARACTER_ALIASES = 8;
@@ -56,6 +57,7 @@ public record CompanionConfig(
             "attentionMaxBytes", "attentionMaxEventsPerSecond", "attentionMaxEventsPerPlayerSecond", "characterChatStyle");
 
     public CompanionConfig {
+        if (progressPolicy == null) throw new IllegalArgumentException("server.progress is required");
         if (secret == null || secret.length < 32 || secret.length > 64) throw new IllegalArgumentException("credential content must encode 32..64 bytes");
         secret = secret.clone();
         if (binding == null || !binding.isComplete()) {
@@ -89,6 +91,17 @@ public record CompanionConfig(
         } catch (IOException invalidEndpoint) {
             throw new IllegalArgumentException("server.endpoint must follow strict ws/wss syntax", invalidEndpoint);
         }
+    }
+
+    /** Existing callers retain the bounded legacy progress defaults. */
+    public CompanionConfig(URI endpoint, byte[] secret, ConfiguredBinding binding, String acknowledgementTemplate,
+                           String characterDisplayName, InteractionPolicy interactionPolicy,
+                           List<String> characterAliases, int followupWindowSeconds, AttentionPolicy attentionPolicy,
+                           int executionBudgetSeconds, CharacterChatStyle characterChatStyle,
+                           AbilityPolicy abilityPolicy, String configSetSha256) {
+        this(endpoint, secret, binding, acknowledgementTemplate, characterDisplayName, interactionPolicy,
+                characterAliases, followupWindowSeconds, attentionPolicy, executionBudgetSeconds, characterChatStyle,
+                abilityPolicy, configSetSha256, ProgressPolicy.defaults());
     }
 
     public CompanionConfig(URI endpoint, byte[] secret, ConfiguredBinding binding, String acknowledgementTemplate,

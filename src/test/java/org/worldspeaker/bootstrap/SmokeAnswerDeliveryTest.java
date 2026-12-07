@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SmokeAnswerDeliveryTest {
     private static final String ACK_MESSAGE_ID = "00000000-0000-4000-8000-000000000041";
-    private static final String ACK_TEXT = "[Worldspeaker] Archivist: I have your request.";
+    private static final String ACK_TEXT = "Archivist: I have your request.";
 
     @Test
     void bidiOnlyAnswerIsNotPublishedOrCompletedAndKeepsAcknowledgementContext() {
@@ -70,7 +70,7 @@ class SmokeAnswerDeliveryTest {
                 fixture.complete(completionCalls), nextTurnCalls::incrementAndGet);
 
         assertEquals(SmokeAnswerDelivery.Outcome.COMPLETED, outcome);
-        assertEquals("[Worldspeaker] Archivist: hello", observedLine.get());
+        assertEquals("Archivist: hello", observedLine.get());
         assertEquals(Boolean.FALSE, observedOverlay.get());
         assertEquals(1, sinkCalls.get());
         assertEquals(1, completionCalls.get());
@@ -125,7 +125,7 @@ class SmokeAnswerDeliveryTest {
                 rendered -> { sent.set(rendered); return true; }, fixture.complete(new AtomicInteger()), () -> {});
 
         assertEquals(SmokeAnswerDelivery.Outcome.COMPLETED, outcome);
-        assertEquals(1980, sent.get().substring("[Worldspeaker] Archivist: ".length()).length());
+        assertEquals(1980, sent.get().substring("Archivist: ".length()).length());
     }
 
     @Test

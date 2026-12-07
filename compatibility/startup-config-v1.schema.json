@@ -104,6 +104,20 @@
         "followupWindowSeconds": { "type": "integer", "minimum": 0, "maximum": 30 },
         "executionBudgetSeconds": { "type": "integer", "minimum": 1, "maximum": 30 },
         "characterChatStyle": { "enum": ["plain", "bracketed"] },
+        "progress": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Restart-only literal progress notices. Does not change the execution deadline. Maximum three notices in total, including at most one queued and two awaiting-answer notices.",
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "message": { "$ref": "#/$defs/progressMessage" },
+            "queuedMessage": { "$ref": "#/$defs/progressMessage" },
+            "contextBlockedMessage": { "$ref": "#/$defs/progressMessage" },
+            "firstDelaySeconds": { "type": "integer", "minimum": 1, "maximum": 30, "default": 10 },
+            "repeatIntervalSeconds": { "type": "integer", "minimum": 1, "maximum": 30, "default": 10 },
+            "maxNotices": { "type": "integer", "minimum": 0, "maximum": 3, "default": 3 }
+          }
+        },
         "attention": {
           "type": "object",
           "additionalProperties": false,
@@ -123,6 +137,13 @@
           }
         }
       }
+    },
+    "progressMessage": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "worldspeakerProgressMessage": true,
+      "description": "Visible literal safe text, at most 256 UTF-16 units; optional {player}. Requires the worldspeakerProgressMessage semantic vocabulary; reject if it is unavailable."
     },
     "companion": {
       "type": "object",

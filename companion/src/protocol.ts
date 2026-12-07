@@ -414,7 +414,8 @@ export function validateDialogueResponse(value: unknown, request: DialogueReques
 
 function validateProgressRecord(value: unknown, expectedPlayerId: string, expectedPhase: DialogueProgress['phase']): DialogueProgress {
   const progress = exactRecord(value, PROGRESS_FIELDS) as unknown as DialogueProgress;
-  if (!isUuid(progress.messageId) || typeof progress.text !== 'string' || !progress.text.startsWith('[Worldspeaker] ') ||
+  // The authenticated frame establishes origin; a visible product prefix does not.
+  if (!isUuid(progress.messageId) || typeof progress.text !== 'string' ||
       progress.text.length > 2048 ||
       !isSafePublicBodyText(progress.text) || !isNonNegativeSafeInteger(progress.dispatchedAtUnixMillis) ||
       !isJavaLongString(progress.dispatchedAtMonotonicNanos) || !progress.replyAudience ||

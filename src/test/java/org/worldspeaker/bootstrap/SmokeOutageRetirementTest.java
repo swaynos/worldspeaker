@@ -65,7 +65,7 @@ class SmokeOutageRetirementTest {
         assertEquals(1, progress.forwardedAtNanos());
         assertTrue(progress.markAttempted(ConversationProgress.Phase.AWAITING_ANSWER));
         assertTrue(progress.recordDispatched(new ConversationProgress.DialogueProgress(
-                "progress-id", "[Worldspeaker] Archivist: still waiting", 1, 1,
+                "progress-id", "Archivist: still waiting", 1, 1,
                 "player-id", ConversationProgress.Phase.AWAITING_ANSWER)));
         assertEquals(1, progress.dispatched().size());
         assertTrue(fixture.schedule(8));

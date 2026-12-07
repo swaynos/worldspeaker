@@ -21,12 +21,12 @@ public final class VanillaDialogue {
         return !hasVisibleText(safeBody) ? "" : LABEL + safeBody;
     }
 
-    /** A character remains visibly a Worldspeaker publication, never another player's signed identity. */
+    /** Character speech remains literal server system chat, never another player's signed identity. */
     public static String renderCharacterLine(String characterDisplayName, String body) {
         return renderCharacterLine(characterDisplayName, body, CharacterChatStyle.PLAIN);
     }
 
-    /** Renders the selected literal name envelope; the fixed Worldspeaker origin is never removable. */
+    /** Character speech uses only the configured name. Administrative lines retain LABEL. */
     public static String renderCharacterLine(String characterDisplayName, String body, CharacterChatStyle style) {
         if (style == null) return "";
         if (!isValidCharacterDisplayName(characterDisplayName) || !isRenderableBodyForRendering(body)) return "";
@@ -36,7 +36,7 @@ public final class VanillaDialogue {
     private static String renderCharacterEnvelope(String characterDisplayName, String body, CharacterChatStyle style) {
         if (style == null || !isValidCharacterDisplayName(characterDisplayName) || body == null || !hasVisibleText(body)) return "";
         String styledName = style == CharacterChatStyle.BRACKETED ? "[" + characterDisplayName + "]" : characterDisplayName;
-        String prefix = LABEL + styledName + ": ";
+        String prefix = styledName + ": ";
         String safeBody = cleanBody(body, MAX_RENDERED_LENGTH - prefix.length());
         return !hasVisibleText(safeBody) ? "" : prefix + safeBody;
     }
@@ -132,8 +132,17 @@ public final class VanillaDialogue {
     }
 
     public static boolean isSafeRenderedLine(String line) {
-        return line != null && line.startsWith(LABEL) && line.length() <= MAX_RENDERED_LENGTH &&
-                line.equals(renderLine(line.substring(LABEL.length())));
+        if (line == null || line.length() > MAX_RENDERED_LENGTH) return false;
+        if (line.startsWith(LABEL) && line.equals(renderLine(line.substring(LABEL.length())))) return true;
+        // A configured name can contain punctuation, including a colon. Test each bounded delimiter.
+        for (int end = line.indexOf(": "); end > 0 && end <= 50; end = line.indexOf(": ", end + 1)) {
+            String name = line.substring(0, end);
+            String body = line.substring(end + 2);
+            if (line.equals(renderCharacterEnvelope(name, body, CharacterChatStyle.PLAIN))) return true;
+            if (name.startsWith("[") && name.endsWith("]") &&
+                    line.equals(renderCharacterEnvelope(name.substring(1, name.length() - 1), body, CharacterChatStyle.BRACKETED))) return true;
+        }
+        return false;
     }
 
     /**

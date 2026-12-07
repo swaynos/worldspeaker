@@ -90,7 +90,7 @@ class SmokeTerminalParserMailboxTest {
                     () -> lifecycle.complete(request), () -> {});
 
             assertEquals(SmokeAnswerDelivery.Outcome.COMPLETED, outcome);
-            assertEquals("[Worldspeaker] Archivist: later valid answer", published.get());
+            assertEquals("Archivist: later valid answer", published.get());
             assertFalse(lifecycle.isActive(request));
             assertFalse(mailbox.takeUnavailable());
         } finally {

@@ -117,7 +117,7 @@ class R01Resp04Qa001Test {
                             !attempt.renderedLine().contains("Archivist:")),
                     "refusals are submitted to the original connection without character-ACK formatting");
             assertEquals(1, countExact(harness.game.publishedLines(),
-                    "[Worldspeaker] Archivist: " + ORIGINAL_ANSWER));
+                    "Archivist: " + ORIGINAL_ANSWER));
             assertEquals(1, countContaining(harness.game.publishedLines(), "56 after the guard expired"));
 
             Path evidence = temporaryDirectory.resolve("r01-resp-04-qa-001.jsonl");

@@ -143,7 +143,7 @@ public record StartupConfig(
             JsonObject rawServer = object(bundle.get("server"));
             Set<String> serverAllowed = Set.of("endpoint", "acknowledgementTemplate", "characterDisplayName",
                     "conversationAllowedPlayers", "characterAliases", "followupWindowSeconds", "executionBudgetSeconds",
-                    "characterChatStyle", "attention");
+                    "characterChatStyle", "attention", "progress");
             Set<String> serverRequired = Set.of("endpoint", "acknowledgementTemplate", "characterDisplayName",
                     "conversationAllowedPlayers");
             if (!serverAllowed.containsAll(rawServer.keySet())) throw new PrivateConfigurationException(PrivateConfigurationProblem.unknownKey());
@@ -183,6 +183,7 @@ public record StartupConfig(
             try { chatStyle = rawServer.has("characterChatStyle") ? CharacterChatStyle.parse(string(rawServer.get("characterChatStyle"))) : CharacterChatStyle.PLAIN; }
             catch (IllegalArgumentException invalid) { throw new CompanionConfig.InvalidCharacterChatStyleConfigException(); }
             AttentionPolicy attention = parseAttention(rawServer.get("attention"));
+            ProgressPolicy progress = parseProgress(rawServer.get("progress"), rawServer.has("progress"));
             List<String> checkedAliases;
             try { checkedAliases = CompanionConfig.validateAliasesForStartup(aliases, displayName); }
             catch (IllegalArgumentException invalid) { throw new CompanionConfig.InvalidCharacterAliasesConfigException(); }
@@ -214,13 +215,40 @@ public record StartupConfig(
             String personaFile = null;
             String configHash = sha256(bundleBytes);
             CompanionConfig serverConfig = new CompanionConfig(endpoint, secret, binding, acknowledgement, displayName,
-                    interaction, checkedAliases, followup, attention, executionBudget, chatStyle, abilityPolicy, configHash);
+                    interaction, checkedAliases, followup, attention, executionBudget, chatStyle, abilityPolicy, configHash, progress);
             return new StartupConfig(serverConfig, new CompanionSettings(bindHost, port, deploymentId, manifestSha256),
                     abilityPolicy, configFile, credentialFile, configHash, personaFile);
         } catch (PrivateConfigurationException failure) {
             throw failure;
         } catch (IOException | RuntimeException failure) {
             throw problem(PrivateConfigurationProblem.Field.STARTUP_BUNDLE, PrivateConfigurationProblem.Expected.V1_BUNDLE);
+        }
+    }
+
+    private static ProgressPolicy parseProgress(com.google.gson.JsonElement value, boolean present) throws IOException {
+        ProgressPolicy defaults = ProgressPolicy.defaults();
+        if (!present) return defaults;
+        try {
+            JsonObject settings = object(value);
+            if (!Set.of("enabled", "message", "queuedMessage", "contextBlockedMessage",
+                    "firstDelaySeconds", "repeatIntervalSeconds", "maxNotices").containsAll(settings.keySet())) {
+                throw new IllegalArgumentException();
+            }
+            boolean enabled = defaults.enabled();
+            if (settings.has("enabled")) {
+                var raw = settings.get("enabled");
+                if (!raw.isJsonPrimitive() || !raw.getAsJsonPrimitive().isBoolean()) throw new IllegalArgumentException();
+                enabled = raw.getAsBoolean();
+            }
+            return new ProgressPolicy(enabled,
+                    settings.has("message") ? string(settings.get("message")) : defaults.message(),
+                    settings.has("queuedMessage") ? string(settings.get("queuedMessage")) : defaults.queuedMessage(),
+                    settings.has("contextBlockedMessage") ? string(settings.get("contextBlockedMessage")) : defaults.contextBlockedMessage(),
+                    settings.has("firstDelaySeconds") ? intValue(settings.get("firstDelaySeconds"), 1, 30) : defaults.firstDelaySeconds(),
+                    settings.has("repeatIntervalSeconds") ? intValue(settings.get("repeatIntervalSeconds"), 1, 30) : defaults.repeatIntervalSeconds(),
+                    settings.has("maxNotices") ? intValue(settings.get("maxNotices"), 0, 3) : defaults.maxNotices());
+        } catch (IOException | RuntimeException invalid) {
+            throw problem(PrivateConfigurationProblem.Field.SERVER_PROGRESS, PrivateConfigurationProblem.Expected.PROGRESS_POLICY);
         }
     }
 

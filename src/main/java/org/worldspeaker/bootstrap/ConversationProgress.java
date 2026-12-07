@@ -1,5 +1,6 @@
 package org.worldspeaker.bootstrap;
 
+import org.worldspeaker.compat.ProgressPolicy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -12,22 +13,33 @@ public final class ConversationProgress {
     public static final int MAX_NOTICES = 3;
 
     private final long capturedAtNanos;
+    private final ProgressPolicy policy;
     private boolean queuedAttempted;
     private long forwardedAtNanos = Long.MIN_VALUE;
     private int awaitingAnswerAttempts;
     private final ArrayList<DialogueProgress> dispatched = new ArrayList<>(MAX_NOTICES);
 
     public ConversationProgress(long capturedAtNanos) {
+        this(capturedAtNanos, ProgressPolicy.defaults());
+    }
+
+    public ConversationProgress(long capturedAtNanos, ProgressPolicy policy) {
         this.capturedAtNanos = capturedAtNanos;
+        this.policy = Objects.requireNonNull(policy, "policy");
+    }
+
+    private boolean eligible() { return policy.enabled() && attemptedCount() < policy.maxNotices(); }
+    private long answerDeadline() {
+        return forwardedAtNanos + policy.firstDelayNanos() + (long) awaitingAnswerAttempts * policy.repeatIntervalNanos();
     }
 
     /** Returns only the next due notice; its caller must consume it before starting work. */
     public Phase duePhase(long nowNanos, boolean pending, boolean active,
                           boolean firstReplyDispatched, boolean terminalReady) {
-        if (!firstReplyDispatched || terminalReady) return null;
-        if (pending && !queuedAttempted && due(nowNanos, capturedAtNanos + INTERVAL_NANOS)) return Phase.QUEUED;
+        if (!eligible() || !firstReplyDispatched || terminalReady) return null;
+        if (pending && !queuedAttempted && due(nowNanos, capturedAtNanos + policy.firstDelayNanos())) return Phase.QUEUED;
         if (active && forwardedAtNanos != Long.MIN_VALUE && awaitingAnswerAttempts < 2 &&
-                due(nowNanos, forwardedAtNanos + (long) (awaitingAnswerAttempts + 1) * INTERVAL_NANOS)) {
+                due(nowNanos, answerDeadline())) {
             return Phase.AWAITING_ANSWER;
         }
         return null;
@@ -35,17 +47,17 @@ public final class ConversationProgress {
 
     /** Earliest lifecycle deadline that may create progress, or Long.MAX_VALUE when ineligible. */
     public long nextDeadline(boolean pending, boolean active, boolean firstReplyDispatched) {
-        if (!firstReplyDispatched) return Long.MAX_VALUE;
-        if (pending && !queuedAttempted) return capturedAtNanos + INTERVAL_NANOS;
+        if (!eligible() || !firstReplyDispatched) return Long.MAX_VALUE;
+        if (pending && !queuedAttempted) return capturedAtNanos + policy.firstDelayNanos();
         if (active && forwardedAtNanos != Long.MIN_VALUE && awaitingAnswerAttempts < 2) {
-            return forwardedAtNanos + (long) (awaitingAnswerAttempts + 1) * INTERVAL_NANOS;
+            return answerDeadline();
         }
         return Long.MAX_VALUE;
     }
 
     /** A due notice is consumed even when local publication fails; retrying could duplicate it. */
     public boolean markAttempted(Phase phase) {
-        if (phase == null) return false;
+        if (phase == null || !eligible()) return false;
         if (phase == Phase.QUEUED) {
             if (queuedAttempted || dispatched.size() >= MAX_NOTICES) return false;
             queuedAttempted = true;
@@ -62,7 +74,7 @@ public final class ConversationProgress {
         forwardedAtNanos = nowNanos;
         // A queued message is no longer truthful after forwarding. If its deadline
         // passed while the request was still pending, record it as missed, never replay it.
-        if (firstReplyDispatched && !queuedAttempted && due(nowNanos, capturedAtNanos + INTERVAL_NANOS)) {
+        if (eligible() && firstReplyDispatched && !queuedAttempted && due(nowNanos, capturedAtNanos + policy.firstDelayNanos())) {
             queuedAttempted = true;
             return true;
         }
@@ -92,14 +104,13 @@ public final class ConversationProgress {
     /** Marks already-due opportunities as missed when the request can no longer emit them. */
     public List<Phase> markDueMissed(long nowNanos, boolean firstReplyDispatched, boolean pending, boolean active) {
         ArrayList<Phase> missed = new ArrayList<>(MAX_NOTICES);
-        if (!firstReplyDispatched) return missed;
-        if (pending && !queuedAttempted && due(nowNanos, capturedAtNanos + INTERVAL_NANOS)) {
+        if (!eligible() || !firstReplyDispatched) return missed;
+        if (pending && !queuedAttempted && due(nowNanos, capturedAtNanos + policy.firstDelayNanos())) {
             queuedAttempted = true;
             missed.add(Phase.QUEUED);
         }
         if (active && forwardedAtNanos != Long.MIN_VALUE) {
-            while (awaitingAnswerAttempts < 2 && due(nowNanos,
-                    forwardedAtNanos + (long) (awaitingAnswerAttempts + 1) * INTERVAL_NANOS)) {
+            while (eligible() && awaitingAnswerAttempts < 2 && due(nowNanos, answerDeadline())) {
                 awaitingAnswerAttempts++;
                 missed.add(Phase.AWAITING_ANSWER);
             }

@@ -13,6 +13,7 @@ import {
   validateConfiguredCharacterNames,
 } from '../natural-address-name.js';
 import { isValidAcknowledgementTemplate } from '../acknowledgement-template.js';
+import { isSafePublicText } from '../protocol-text.js';
 import { isValidEndpointSyntax } from '../endpoint-syntax.js';
 import { loadStartupConfig, StartupConfigError, type StartupConfigSnapshot } from '../startup-config.js';
 import { parseAbilityPolicy } from '../ability-policy.js';
@@ -34,6 +35,27 @@ const acknowledgementTemplateCorpus = JSON.parse(await readFile(join(compatibili
   cases: readonly AcknowledgementTemplateCase[];
 };
 const schema = JSON.parse(await readFile(join(compatibility, 'startup-config-v1.schema.json'), 'utf8')) as object;
+
+test('progress policy corpus agrees across schema and actual private startup admission', async () => {
+  const corpus = JSON.parse(await readFile(join(compatibility, 'progress-policy-v1-corpus.json'), 'utf8')) as {
+    cases: { id: string; valid: boolean; progress: unknown }[];
+  };
+  const validate = compileStartupSchema();
+  for (const entry of corpus.cases) {
+    const source = structuredClone(fixtures.valid[0]!.bundle);
+    source.server.progress = entry.progress;
+    assert.equal(validate(source), entry.valid, `schema: ${entry.id}`);
+    const fixture = await writeBundleFiles(source, randomBytes(32).toString('base64url'));
+    try {
+      if (entry.valid) {
+        const snapshot = await loadStartupConfig(fixture.configFile);
+        assert.deepEqual(snapshot.server.progress, entry.progress, entry.id);
+      } else {
+        await assert.rejects(loadStartupConfig(fixture.configFile), { code: 'invalid-schema' }, entry.id);
+      }
+    } finally { await rm(fixture.directory, { recursive: true, force: true }); }
+  }
+});
 
 test('shared startup schema accepts bounded examples and rejects invalid corpus records', () => {
   const validate = compileStartupSchema();
@@ -646,6 +668,12 @@ function expandAcknowledgementTemplate(entry: AcknowledgementTemplateCase): stri
 
 function compileStartupSchema() {
   const ajv = new Ajv({ allErrors: true, strict: true });
+  ajv.addKeyword({
+    keyword: 'worldspeakerProgressMessage',
+    type: 'string', schemaType: 'boolean', errors: false,
+    validate: (enabled: boolean, value: unknown) => !enabled ||
+      typeof value === 'string' && isValidAcknowledgementTemplate(value) && isSafePublicText(value),
+  });
   ajv.addKeyword({
     keyword: 'worldspeakerEndpoint',
     type: 'string',

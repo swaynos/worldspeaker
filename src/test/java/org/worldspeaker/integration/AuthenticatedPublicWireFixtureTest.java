@@ -83,7 +83,9 @@ class AuthenticatedPublicWireFixtureTest {
         // BoundCompanionClient.enqueueOutbound uses exactly frame.toString().
         Files.writeString(OUTPUT.resolve(name), frame.toString(), StandardCharsets.UTF_8);
         assertArrayEquals(frame.toString().getBytes(StandardCharsets.UTF_8),
-                Files.readAllBytes(Path.of("companion/src/test/fixtures/java-public").resolve(name)),
+                // A source fixture can have one terminal LF; it is not part of the WebSocket frame.
+                Files.readString(Path.of("companion/src/test/fixtures/java-public").resolve(name), StandardCharsets.UTF_8)
+                        .replaceFirst("\\n\\z", "").getBytes(StandardCharsets.UTF_8),
                 "checked-in companion fixture must match the exact Java serializer output: " + name);
     }
 

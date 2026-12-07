@@ -136,7 +136,7 @@ class R01Resp04Qa002Test {
                     harness.tickAt(at);
                     assertEquals(1, harness.game.attempts().stream().filter(attempt -> attempt.target() == harness.player &&
                                     attempt.result() == FirstReplyScheduler.PublicationResult.SUBMITTED &&
-                                    attempt.renderedLine().equals("[Worldspeaker] Archivist: Synthetic answer for " + A0))
+                                    attempt.renderedLine().equals("Archivist: Synthetic answer for " + A0))
                                     .count());
                     DrainState drained = drainForwarded(harness, at, initial.observedRequests(),
                             admittedCount[0], null, captured, inputByText, forwarded, answeredTexts);
@@ -494,7 +494,7 @@ class R01Resp04Qa002Test {
             harness.sendAnswer(activeA, "Synthetic answer for " + controlA);
             harness.tickAt(bExpiry + TimeUnit.MILLISECONDS.toNanos(100));
             assertEquals(1, harness.socket.sendCount("dialogue.request"));
-            assertEquals(List.of("[Worldspeaker] Archivist: Synthetic answer for " + controlA),
+            assertEquals(List.of("Archivist: Synthetic answer for " + controlA),
                     harness.game.publishedLines().stream()
                             .filter(line -> line.contains("Synthetic answer for ")).toList());
 
@@ -597,7 +597,7 @@ class R01Resp04Qa002Test {
             harness.tickAt(nowNanos);
             assertEquals(1, harness.game.attempts().stream().filter(attempt -> attempt.target() == input.player() &&
                             attempt.result() == FirstReplyScheduler.PublicationResult.SUBMITTED &&
-                            attempt.renderedLine().equals("[Worldspeaker] Archivist: " + answer)).count(),
+                            attempt.renderedLine().equals("Archivist: " + answer)).count(),
                     "the actual rendered answer keeps the requested content and original player audience");
         }
         return new DrainState(observedRequests, held);
