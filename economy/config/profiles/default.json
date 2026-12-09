@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "taxonomy": {
+    "base": "../taxonomy/base.json",
+    "ownerExtensions": "../taxonomy/owner-extensions.json",
+    "generationPolicy": "../taxonomy/generation-policy.json"
+  },
+  "valuation": {
+    "baseline": "../valuation/baseline.json",
+    "calculationPolicy": "../valuation/calculation-policy.json",
+    "derivationPolicy": "../valuation/derivation-policy.json",
+    "ownerRules": "../valuation/owner-rules.json"
+  },
+  "exchangePolicy": "../exchange/policy.json"
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://worldspeaker.invalid/economy/owner-rules-v1.schema.json",
+  "title": "Owner valuation rules",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "values"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "values": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "quantity", "value", "influence"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
+          "components": { "type": "object", "additionalProperties": {} },
+          "quantity": { "type": "string", "pattern": "^(?:[1-9]\\d*(?:/[1-9]\\d*|\\.\\d+)?|0\\.\\d*[1-9]\\d*)$" },
+          "value": { "type": "string", "pattern": "^\\d+(?:/\\d+|\\.\\d+)?$" },
+          "influence": { "enum": ["both", "recipes", "family", "none"] }
+        }
+      }
+    },
+    "preferences": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["family", "multiplier"],
+        "properties": {
+          "family": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+          "multiplier": { "type": "string", "pattern": "^(?:[1-9]\\d*(?:/[1-9]\\d*|\\.\\d+)?|0\\.\\d*[1-9]\\d*)$" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "title": "A world with its own economy",
+  "scope": "Private economy prototype; hypothetical assessments only",
+  "chapters": [
+    {
+      "id": "dirt",
+      "title": "1 · Dirt is sacred here",
+      "captions": [
+        "One diamond-equivalent is our fixed reference. The catalogue stays private.",
+        "An owner sets 64 dirt blocks to 1/16 DE and requests bounded local influence.",
+        "Related materials and supported recipes respond. Unrelated controls stay unchanged.",
+        "A local tradition—not global inflation."
+      ],
+      "evidence": ["baseline catalogue", "saved exact rule", "changed entries with explanations", "unchanged diamond and control"]
+    },
+    {
+      "id": "factory",
+      "title": "2 · The factory arrives",
+      "captions": [
+        "SYNTHETIC MOD-CONTENT FIXTURE · This is not a Create compatibility claim.",
+        "A new process changes how much iron one ore can produce.",
+        "The affected recipe graph is recalculated. Independent anchors stay fixed.",
+        "The economy grows with the factory."
+      ],
+      "evidence": ["changed snapshot", "new processing recipe", "affected iron and gear", "unchanged controls"]
+    },
+    {
+      "id": "crystal",
+      "title": "3 · A mysterious crystal",
+      "captions": [
+        "SYNTHETIC ITEM · The crystal starts unresolved. Unknown does not mean free.",
+        "OpenClaw receives bounded economic evidence and returns a real structured proposal.",
+        "The proposal is validated and saved. This is not a new player conversation.",
+        "Recalculation reuses the saved proposal without another model request.",
+        "Discovery can be creative. Recalculation must be repeatable."
+      ],
+      "evidence": ["unresolved entry", "bounded prompt", "actual native inference receipt", "saved proposal", "matching replay hash"]
+    },
+    {
+      "id": "spawner",
+      "title": "4 · An extraordinary possibility",
+      "captions": [
+        "A spawner is a productive asset. Existing in the world is not the same as being collectible.",
+        "A standing rule gives one exact spawner configuration its economic treatment.",
+        "ASSESSMENT ONLY · No offering is collected and no reward is delivered.",
+        "A price answers “how much?” A policy answers “may we?”"
+      ],
+      "evidence": ["exact zombie variant", "different pig variant", "hypothetical assessment", "unknown variant refusal"]
+    },
+    {
+      "id": "blacklist",
+      "title": "5 · The Sacred Stone trick",
+      "captions": [
+        "All four command-block item identifiers are prohibited as offerings and rewards.",
+        "“Sacred Stone” is only a display name. The registered item is still a command block.",
+        "Supported nested containers cannot conceal prohibited contents.",
+        "Ordinary stone remains eligible. A prohibition does not spread to crafting ingredients.",
+        "Names can change. Boundaries do not."
+      ],
+      "evidence": ["four exact prohibitions", "renamed offering denial", "nested reward denial", "ordinary stone control"]
+    },
+    {
+      "id": "repeatability",
+      "title": "6 · The economy behaves tomorrow",
+      "captions": [
+        "The input manifest identifies the content, taxonomy, owner rules, proposals and engine.",
+        "Identical saved inputs produce identical catalogue hashes.",
+        "A contradictory candidate is rejected. The active compatible version remains intact.",
+        "Whimsical character. Reproducible economy."
+      ],
+      "evidence": ["input manifest", "matching hashes", "reordered-input test", "conflict report", "unchanged active hash"]
+    }
+  ]
+}

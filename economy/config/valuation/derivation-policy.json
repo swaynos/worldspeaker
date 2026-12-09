@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "maxItems": 2000,
+  "maxPromptBytes": 262144,
+  "maxProposalValues": 2000,
+  "maxClassifications": 2000,
+  "maxResponseBytes": 524288,
+  "timeoutMs": 15000,
+  "maxRecipeEvidence": 64,
+  "maxAnchorValues": 128,
+  "acquisitionObservations": []
+}

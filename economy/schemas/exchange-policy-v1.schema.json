@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://worldspeaker.invalid/economy/exchange-policy-v1.schema.json",
+  "title": "Private hypothetical exchange policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "prohibitions"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "prohibitions": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "targets", "deny", "reason"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "targets": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": { "$ref": "#/$defs/targetList" },
+              "tags": { "$ref": "#/$defs/targetList" },
+              "categories": { "$ref": "#/$defs/targetList" }
+            }
+          },
+          "deny": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2,
+            "items": { "enum": ["accept_as_offering", "grant_as_reward"] }
+          },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 512 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "targetList": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+    }
+  }
+}

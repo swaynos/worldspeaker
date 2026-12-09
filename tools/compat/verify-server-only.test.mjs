@@ -526,6 +526,30 @@ test('read-only method names do not authorize unreviewed overloads', () => {
   assertRejected(entries, 'unknown-game-api-reference', 'signedContent(Ljava/lang/String;)');
 });
 
+test('only exact read-only server registry and recipe discovery accessors are accepted', () => {
+  const reviewed = compileClass({
+    'net/minecraft/resources/ResourceKey.java': 'package net.minecraft.resources; public final class ResourceKey<T> {}',
+    'net/minecraft/core/Registry.java': 'package net.minecraft.core; public final class Registry<T> { public java.util.Set<T> keySet() { return java.util.Set.of(); } public java.util.stream.Stream<?> getTags() { return java.util.stream.Stream.empty(); } }',
+    'net/minecraft/core/RegistryAccess.java': 'package net.minecraft.core; public final class RegistryAccess { public static final class Frozen { public <T> Registry<T> lookupOrThrow(net.minecraft.resources.ResourceKey<?> key) { return null; } } }',
+    'net/minecraft/world/item/crafting/RecipeManager.java': 'package net.minecraft.world.item.crafting; public final class RecipeManager { public java.util.Collection<?> getRecipes() { return java.util.List.of(); } }',
+    'net/minecraft/world/item/crafting/CraftingInput.java': 'package net.minecraft.world.item.crafting; public final class CraftingInput { public java.util.List<?> items() { return java.util.List.of(); } }',
+    'net/minecraft/server/MinecraftServer.java': 'package net.minecraft.server; public final class MinecraftServer { public net.minecraft.core.RegistryAccess.Frozen registryAccess() { return null; } public net.minecraft.world.item.crafting.RecipeManager getRecipeManager() { return null; } }',
+    'org/worldspeaker/probe/EconomyDiscoveryProbe.java': 'package org.worldspeaker.probe; public final class EconomyDiscoveryProbe { public long read(net.minecraft.server.MinecraftServer server, net.minecraft.resources.ResourceKey<?> itemKey, net.minecraft.world.item.crafting.CraftingInput input) { net.minecraft.core.Registry<?> items = server.registryAccess().lookupOrThrow(itemKey); return items.keySet().size() + items.getTags().count() + server.getRecipeManager().getRecipes().size() + input.items().size(); } }',
+  }, 'org/worldspeaker/probe/EconomyDiscoveryProbe.class');
+  const accepted = validEntries();
+  accepted.set('org/worldspeaker/probe/EconomyDiscoveryProbe.class', reviewed);
+  assert.doesNotThrow(() => verifyFixtureEntries(accepted));
+
+  const overload = compileClass({
+    'net/minecraft/core/RegistryAccess.java': 'package net.minecraft.core; public final class RegistryAccess { public static final class Frozen {} }',
+    'net/minecraft/server/MinecraftServer.java': 'package net.minecraft.server; public final class MinecraftServer { public net.minecraft.core.RegistryAccess.Frozen registryAccess(String unreviewedMode) { return null; } }',
+    'org/worldspeaker/probe/UnreviewedEconomyOverloadProbe.java': 'package org.worldspeaker.probe; public final class UnreviewedEconomyOverloadProbe { public Object read(net.minecraft.server.MinecraftServer server) { return server.registryAccess("unreviewed"); } }',
+  }, 'org/worldspeaker/probe/UnreviewedEconomyOverloadProbe.class');
+  const rejected = validEntries();
+  rejected.set('org/worldspeaker/probe/UnreviewedEconomyOverloadProbe.class', overload);
+  assertRejected(rejected, 'unknown-game-api-reference', 'registryAccess(Ljava/lang/String;)');
+});
+
 test('unknown official server API references fail closed', () => {
   const unknown = compileClass({
     'net/minecraft/server/MinecraftServer.java': 'package net.minecraft.server; public class MinecraftServer { public void undocumentedGameOperation() {} }',
@@ -589,7 +613,7 @@ test('assembleCandidate rechecks a bad native JAR when verifyServerOnly is exclu
     writeFileSync(marker, 'preserve candidate output\n');
     const beforeNames = readdirSync(output).sort();
 
-    const result = await runBoundedSubprocess(join(fixture, 'gradlew'), [
+    const result = await runBoundedSubprocess(gradleCommandForFixture(fixture), [
       '--offline', '--no-daemon', '--console=plain', '--max-workers=1', '-PlocalDevelopment=true', '-p', fixture,
       'assembleCandidate', '-x', 'verifyServerOnly', '-x', 'packageCompanion',
       '-x', 'validateDeploymentContract', '-x', 'validateApprovedQualification',
@@ -636,7 +660,7 @@ test('assembleRelease rechecks bytecode before output mutation when verifyReleas
     writeFileSync(marker, 'preserve release output\n');
     const beforeNames = readdirSync(output).sort();
 
-    const result = await runBoundedSubprocess(join(fixture, 'gradlew'), [
+    const result = await runBoundedSubprocess(gradleCommandForFixture(fixture), [
       '--offline', '--no-daemon', '--console=plain', '--max-workers=1', '-PlocalDevelopment=true', '-p', fixture,
       'assembleRelease', '-x', 'verifyReleaseCompatibility', '-x', 'validateDeploymentContract',
     ], {
@@ -862,7 +886,7 @@ function jsonBytes(value) {
 function copyGradleFixture(destination) {
   const paths = [
     'LICENSE', 'build.gradle', 'buildscript-gradle.lockfile', 'gradle.lockfile', 'gradle.properties',
-    'gradlew', 'settings.gradle', 'gradle', 'compatibility', 'src', 'presets/god', 'tools/presets',
+    'gradlew', 'settings.gradle', 'gradle', 'gradle-lockfiles', 'compatibility', 'src', 'presets/god', 'tools/presets',
     'build/presets/worldspeaker-god-preset-v1.zip',
     'tools/compat/verify-server-only.mjs', 'tools/compat/companion-package-freshness.mjs',
     'tools/compat/verify-companion-package-archive.mjs',
@@ -880,6 +904,11 @@ function copyGradleFixture(destination) {
   cpSync(join(repository, 'companion/presets/worldspeaker-god-preset-v1.zip'),
     join(companion, 'presets/worldspeaker-god-preset-v1.zip'));
   chmodSync(join(destination, 'gradlew'), 0o755);
+}
+
+function gradleCommandForFixture(fixture) {
+  const configured = process.env.WORLDSPEAKER_TEST_GRADLE?.trim();
+  return configured ? resolve(configured) : join(fixture, 'gradlew');
 }
 
 function installSyntheticFactsInFixtureOnly(fixture) {

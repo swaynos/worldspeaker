@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://worldspeaker.invalid/economy/baseline-v1.schema.json",
+  "title": "Economy valuation baseline",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "values"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "values": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "value"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
+          "components": { "type": "object", "additionalProperties": {} },
+          "value": { "type": "string", "pattern": "^\\d+(?:/\\d+|\\.\\d+)?$" },
+          "fixed": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

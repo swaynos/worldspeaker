@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "mappings": [
+    { "tag": "minecraft:logs", "family": "timber" },
+    { "tag": "minecraft:planks", "family": "timber" },
+    { "tag": "minecraft:stone_crafting_materials", "family": "stone" },
+    { "tag": "minecraft:dirt", "family": "soil" }
+  ]
+}

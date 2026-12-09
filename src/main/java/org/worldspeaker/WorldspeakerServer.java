@@ -38,6 +38,7 @@ import org.worldspeaker.compat.PrivateConfigurationException;
 import org.worldspeaker.compat.PrivateConfigurationProblem;
 import org.worldspeaker.compat.RuntimeFacts;
 import org.worldspeaker.compat.StartupConfig;
+import org.worldspeaker.economy.EconomyStartup;
 import org.worldspeaker.integration.BoundCompanionClient;
 import org.worldspeaker.mixin.ServerCommandSourceOutputAccessor;
 import org.worldspeaker.runtime.GameLoopMailbox;
@@ -102,6 +103,7 @@ public final class WorldspeakerServer implements ModInitializer {
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(
                 ignored -> BOOTSTRAP_METRICS.settleFirstReplyDeadlines(System.nanoTime()));
         ServerLifecycleEvents.SERVER_STOPPING.register(WorldspeakerServer::stopServices);
+        ServerLifecycleEvents.SERVER_STOPPING.register(EconomyStartup::stop);
     }
 
     /** Checked compatibility wrapper; all admission still runs through the shared ingress and policy. */
@@ -382,6 +384,7 @@ public final class WorldspeakerServer implements ModInitializer {
     }
 
     private static void startServices(net.minecraft.server.MinecraftServer server) {
+        EconomyStartup.start(server);
         ServerServices previous = ACTIVE_SERVICES.getAndSet(null);
         if (previous != null) retireServices(previous);
 

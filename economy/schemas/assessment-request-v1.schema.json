@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://worldspeaker.invalid/economy/assessment-request-v1.schema.json",
+  "title": "Hypothetical economy assessment request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["offering", "reward"],
+  "properties": {
+    "offering": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/stack" } },
+    "reward": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/stack" } }
+  },
+  "$defs": {
+    "stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "count"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
+        "count": { "type": "string", "pattern": "^[1-9]\\d*(?:/[1-9]\\d*|\\.\\d*[1-9]\\d*)?$" },
+        "components": { "type": "object", "additionalProperties": {} },
+        "contents": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/stack" } }
+      }
+    }
+  }
+}

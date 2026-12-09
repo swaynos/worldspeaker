@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://worldspeaker.invalid/economy/calculation-policy-v1.schema.json",
+  "title": "Economy calculation policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "familyWeight", "maxFamilyMovement"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "familyWeight": { "type": "string", "pattern": "^\\d+(?:/\\d+|\\.\\d+)?$" },
+    "maxFamilyMovement": { "type": "string", "pattern": "^\\d+(?:/\\d+|\\.\\d+)?$" }
+  }
+}

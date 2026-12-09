@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Worldspeaker · Economy operator</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23006f69'/%3E%3Ctext x='5' y='24' fill='white' font-size='24'%3EW%3C/text%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Worldspeaker economy operator home">
+        <span class="brand-mark">W</span>
+        <span>Worldspeaker <small>PRIVATE ECONOMY</small></span>
+      </a>
+      <div class="topbar-right">
+        <span class="private-chip"><span class="pulse"></span> LOOPBACK ONLY</span>
+        <span id="connection-label" class="connection">Connecting…</span>
+      </div>
+    </header>
+
+    <main id="session-gate" class="login-shell">
+      <section class="card login-card" aria-labelledby="login-title">
+        <p class="eyebrow">PRIVATE RUNTIME TOKEN</p>
+        <h1 id="login-title">Unlock operator workspace</h1>
+        <p class="support-copy">Read the owner-only token from <code>state/ui-access-token</code>. It is never accepted in a URL or printed by the server.</p>
+        <form id="session-form">
+          <label for="access-token">Local access token</label>
+          <input id="access-token" type="password" autocomplete="current-password" spellcheck="false" required>
+          <button id="session-button" class="button button-primary" type="submit">Unlock</button>
+        </form>
+        <p id="session-error" class="login-error" role="alert" hidden>Authorization failed. Check the private runtime token.</p>
+      </section>
+    </main>
+
+    <main id="operator-app" class="workspace" hidden>
+      <section class="intro">
+        <div>
+          <p class="eyebrow">OPERATOR WORKSPACE</p>
+          <h1>Economy, made inspectable.</h1>
+          <p class="lede">Deterministic values and private hypothetical assessments. No collection, grants, or world effects.</p>
+        </div>
+        <div class="mode-switch" role="tablist" aria-label="Workspace">
+            <button class="mode-button selected" id="live-mode" role="tab" aria-selected="true">Loaded snapshot</button>
+            <button class="mode-button" id="demo-mode" role="tab" aria-selected="false">Fixture comparisons</button>
+        </div>
+      </section>
+
+      <section id="live-panel" class="panel active-panel" aria-labelledby="live-mode">
+        <div class="metric-row">
+          <article class="metric-card">
+            <span class="metric-label">SNAPSHOT ITEMS</span>
+            <strong id="item-count">—</strong>
+            <span id="snapshot-short" class="metric-note">Waiting for private snapshot</span>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">RECIPES</span>
+            <strong id="recipe-count">—</strong>
+            <span id="coverage-count" class="metric-note">Coverage not loaded</span>
+          </article>
+          <article class="metric-card">
+            <span class="metric-label">ACTIVE CATALOGUE</span>
+            <strong id="active-state">Not activated</strong>
+            <span id="active-hash" class="metric-note mono">Build to inspect values</span>
+          </article>
+          <article class="metric-card accent-card">
+            <span class="metric-label">SAVED PROPOSALS</span>
+            <strong id="proposal-count">0</strong>
+            <span class="metric-note">Context-bound · replayable</span>
+          </article>
+        </div>
+
+        <div class="live-grid">
+          <section class="card catalogue-card">
+            <div class="card-heading">
+              <div>
+                <p class="eyebrow">CURRENT ENGINE OUTPUT</p>
+                <h2>Catalogue</h2>
+              </div>
+              <div class="button-row catalogue-controls">
+                <label class="search-label" for="live-search">Filter <input id="live-search" type="search" placeholder="Item, category, key"></label>
+                <select id="proposal-select" aria-label="Saved proposal">
+                  <option value="">Baseline only</option>
+                </select>
+                <button id="build-button" class="button button-primary">Build snapshot</button>
+                <button id="replay-button" class="button button-quiet" disabled>Replay proposal</button>
+              </div>
+            </div>
+            <div id="catalogue-message" class="empty-state">
+              <span class="empty-icon">◈</span>
+              <strong>No catalogue yet</strong>
+              <span>Build reads the private snapshot and validated profile. It never activates automatically.</span>
+            </div>
+            <div id="live-table-wrap" class="table-wrap hidden">
+              <table>
+                <thead><tr><th>ITEM</th><th>VARIANT KEY</th><th>VALUE</th><th>FAMILY / NOTES</th></tr></thead>
+                <tbody id="live-table"></tbody>
+              </table>
+            </div>
+            <div class="catalogue-footer">
+              <span><span id="catalogue-meta" class="muted">No build selected</span> · <span id="live-count" class="muted">0 shown</span></span>
+              <div class="button-row">
+                <button id="activate-button" class="button button-primary" disabled>Activate current</button>
+                <button id="restore-button" class="button button-quiet">Restore prior</button>
+              </div>
+            </div>
+          </section>
+
+          <aside class="side-stack">
+            <section class="card compact-card">
+              <div class="card-heading">
+                <div><p class="eyebrow">SNAPSHOT COVERAGE</p><h2>What the engine saw</h2></div>
+                <span class="section-icon">◌</span>
+              </div>
+              <div id="coverage-list" class="coverage-list"><span class="muted">Load status to inspect coverage.</span></div>
+            </section>
+            <section class="card compact-card">
+              <div class="card-heading">
+                <div><p class="eyebrow">CURRENT SAFETY POLICY</p><h2>Blacklist</h2></div>
+                <span class="policy-count" id="prohibition-count">0 rules</span>
+              </div>
+              <div id="policy-list" class="policy-list"><span class="muted">Policy loads with the private profile.</span></div>
+              <p class="fine-print">Policy is re-read for every assessment—even when inspecting an older catalogue.</p>
+            </section>
+          </aside>
+        </div>
+
+        <details class="card registry-details">
+          <summary>Loaded registry preview <span id="registry-meta" class="muted">Awaiting snapshot</span></summary>
+          <div class="table-wrap registry-table-wrap">
+            <table>
+              <thead><tr><th>REGISTERED ITEM</th><th>TAGS</th></tr></thead>
+              <tbody id="registry-table"></tbody>
+            </table>
+          </div>
+        </details>
+
+        <div class="operations-grid">
+          <section class="card operation-card">
+            <div class="card-heading">
+              <div><p class="eyebrow">HYPOTHETICAL ONLY</p><h2>Assess an exchange</h2></div>
+              <span class="operation-number">01</span>
+            </div>
+            <label for="assessment-json">Request JSON</label>
+            <textarea id="assessment-json" spellcheck="false">{
+  "offering": [{ "id": "minecraft:diamond", "count": "1" }],
+  "reward": [{ "id": "minecraft:stone", "count": "64" }]
+}</textarea>
+            <button id="assess-button" class="button button-primary">Assess privately</button>
+            <div id="assessment-result" class="result-box" aria-live="polite">A structured hypothetical result appears here.</div>
+          </section>
+
+          <section class="card operation-card">
+            <div class="card-heading">
+              <div><p class="eyebrow">NATIVE OPENCLAW FLOW</p><h2>Derive a proposal</h2></div>
+              <span class="operation-number">02</span>
+            </div>
+            <p class="support-copy">Create a bounded prompt for selected IDs with adjacent recipe evidence, fixed anchors, authored acquisition observations, and allowed taxonomy nodes. Run it with OpenClaw, then import the genuine saved response.</p>
+            <label for="target-items">Target item IDs (comma-separated)</label>
+            <input id="target-items" type="text" autocomplete="off" spellcheck="false" placeholder="demo:moon_crystal">
+            <div class="button-row">
+              <button id="prompt-button" class="button button-quiet">Generate prompt</button>
+              <button id="copy-prompt-button" class="button button-quiet" disabled>Copy</button>
+            </div>
+            <pre id="prompt-preview" class="prompt-preview">No prompt generated.</pre>
+            <label class="file-label" for="response-file">Import saved OpenClaw JSON response</label>
+            <input id="response-file" type="file" accept=".json,application/json">
+            <button id="import-response-button" class="button button-primary" disabled>Validate &amp; save proposal</button>
+            <div id="derive-result" class="result-box" aria-live="polite">Responses and normalized proposals are stored privately under state/.</div>
+          </section>
+
+          <section class="card operation-card">
+            <div class="card-heading">
+              <div><p class="eyebrow">OWNER-DEFINED VALUE</p><h2>Save an exact rule</h2></div>
+              <span class="operation-number">03</span>
+            </div>
+            <label for="rule-item-id">Registered item ID</label>
+            <input id="rule-item-id" type="text" value="minecraft:dirt" autocomplete="off" spellcheck="false">
+            <div class="rule-input-row">
+              <label for="rule-quantity">Quantity<input id="rule-quantity" type="text" value="64" inputmode="decimal"></label>
+              <label for="rule-value">DE value<input id="rule-value" type="text" value="1/16" inputmode="decimal"></label>
+            </div>
+            <label for="rule-influence">Influence</label>
+            <select id="rule-influence">
+              <option value="both">Recipes and family</option>
+              <option value="recipes">Recipes only</option>
+              <option value="family">Family only</option>
+              <option value="none">Display only</option>
+            </select>
+            <button id="save-rule-button" class="button button-primary">Save rule &amp; build diff</button>
+            <div id="rule-result" class="result-box" aria-live="polite">Saves one exact owner rule. It never activates the result.</div>
+          </section>
+
+          <section class="card operation-card diff-card">
+            <div class="card-heading">
+              <div><p class="eyebrow">CONTENT COMPARISON</p><h2>Diff builds</h2></div>
+              <span class="operation-number">04</span>
+            </div>
+            <div class="diff-selects">
+              <label>Before<select id="diff-before"><option value="">Choose build…</option></select></label>
+              <label>After<select id="diff-after"><option value="">Choose build…</option></select></label>
+            </div>
+            <button id="diff-button" class="button button-quiet" disabled>Compare catalogues</button>
+            <div id="diff-result" class="result-box">Sorted changes are shown without timestamps or paths.</div>
+            <button id="replay-input-button" class="button button-quiet">Replay saved input bundle</button>
+            <div id="input-replay-result" class="result-box" aria-live="polite">Recalculate the selected build from its saved inputs. No model call.</div>
+          </section>
+        </div>
+      </section>
+
+      <section id="demo-panel" class="panel demo-panel" aria-labelledby="demo-mode" hidden>
+        <div class="demo-banner">
+          <div class="demo-symbol">✳</div>
+          <div>
+            <p class="eyebrow">SEPARATE SYNTHETIC WORKSPACE</p>
+            <h2>Six chapters. No live overlay.</h2>
+            <p>Every result here is labeled synthetic; fixture catalogues are isolated under <code>state/fixtures/</code> and cannot activate the live economy.</p>
+          </div>
+          <span class="fixture-tag">SYNTHETIC FIXTURE · NOT CREATE COMPATIBILITY EVIDENCE</span>
+        </div>
+        <div id="chapter-grid" class="chapter-grid"></div>
+        <section class="card demo-result">
+          <div class="card-heading">
+            <div><p class="eyebrow">FIXTURE RESULT</p><h2 id="chapter-title">Choose a chapter</h2></div>
+            <span id="chapter-hash" class="mono muted">No chapter loaded</span>
+          </div>
+          <p id="chapter-summary" class="support-copy">The fixture view is intentionally separate from the live snapshot.</p>
+          <div class="demo-result-grid">
+            <div>
+              <h3>Component-aware catalogue</h3>
+              <div class="table-wrap demo-table-wrap">
+                <table>
+                  <thead><tr><th>ITEM</th><th>UNIQUE KEY</th><th>VALUE</th></tr></thead>
+                  <tbody id="fixture-table"></tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h3>Assessment / difference</h3>
+              <div id="fixture-assessment" class="result-box tall-result">Choose a chapter to run the real engine.</div>
+              <div id="fixture-diff" class="diff-list"></div>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <footer class="footer">
+        <span>Private operator transport · hypothetical outputs only</span>
+        <span id="config-state" class="mono">Config not checked</span>
+      </footer>
+    </main>
+    <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  </body>
+</html>

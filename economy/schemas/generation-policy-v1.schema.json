@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://worldspeaker.invalid/economy/generation-policy-v1.schema.json",
+  "title": "Taxonomy generation policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "mappings"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "mappings": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tag", "family"],
+        "properties": {
+          "tag": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "family": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "families": [
+    {
+      "id": "timber",
+      "members": [
+        "minecraft:oak_log",
+        "minecraft:spruce_log",
+        "minecraft:birch_log",
+        "minecraft:jungle_log",
+        "minecraft:acacia_log",
+        "minecraft:dark_oak_log",
+        "minecraft:mangrove_log",
+        "minecraft:cherry_log"
+      ]
+    },
+    {
+      "id": "stone",
+      "members": [
+        "minecraft:stone",
+        "minecraft:cobblestone",
+        "minecraft:deepslate"
+      ]
+    },
+    {
+      "id": "soil",
+      "members": [
+        "minecraft:dirt",
+        "minecraft:coarse_dirt"
+      ]
+    }
+  ],
+  "classifications": [],
+  "nodes": [
+    { "id": "material:soil", "facet": "material", "label": "Soil" },
+    { "id": "function:building", "facet": "function", "label": "Building material" },
+    { "id": "acquisition:mining", "facet": "acquisition", "label": "Mining" },
+    { "id": "production:crafting", "facet": "production", "label": "Crafting" },
+    { "id": "progression:early-game", "facet": "progression", "label": "Early game" },
+    { "id": "state:renewable", "facet": "state", "label": "Renewable" },
+    { "id": "divine:earth", "facet": "divine", "label": "Earth affinity" }
+  ],
+  "relations": [
+    { "type": "is_a", "from": "minecraft:dirt", "to": "material:soil" },
+    { "type": "is_a", "from": "minecraft:coarse_dirt", "to": "material:soil" },
+    { "type": "used_for", "from": "minecraft:dirt", "to": "function:building" }
+  ]
+}

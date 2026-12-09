@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://worldspeaker.invalid/economy/snapshot-v1.schema.json",
+  "title": "Normalized server economy snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "items", "recipes"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "items": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "tags"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
+          "tags": { "type": "array", "maxItems": 2000, "items": { "type": "string", "maxLength": 256 } },
+          "components": { "type": "object", "additionalProperties": {} },
+          "acquisition": { "type": "string", "maxLength": 1024 }
+        }
+      }
+    },
+    "recipes": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "inputs", "outputs"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "inputs": { "$ref": "#/$defs/stacks" },
+          "outputs": { "$ref": "#/$defs/stacks" },
+          "returned": { "$ref": "#/$defs/stacks" },
+          "processingDE": { "type": "string", "pattern": "^\\d+(?:/\\d+|\\.\\d+)?$" }
+        }
+      }
+    },
+    "coverage": { "type": "array", "maxItems": 100000 },
+    "rawRecipes": { "type": "array", "maxItems": 100000 }
+  },
+  "$defs": {
+    "stacks": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "count"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$" },
+          "count": { "type": "string", "pattern": "^(?:[1-9]\\d*(?:/[1-9]\\d*|\\.\\d+)?|0\\.\\d*[1-9]\\d*)$" }
+        }
+      }
+    }
+  }
+}

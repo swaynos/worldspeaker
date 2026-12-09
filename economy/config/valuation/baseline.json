@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "values": [
+    { "id": "minecraft:diamond", "value": "1", "fixed": true },
+    { "id": "minecraft:diamond_block", "value": "9", "fixed": true },
+    { "id": "minecraft:oak_log", "value": "1/32" },
+    { "id": "minecraft:iron_ingot", "value": "1/8" },
+    { "id": "minecraft:iron_ore", "value": "1/16" },
+    { "id": "minecraft:gold_ingot", "value": "1/4" },
+    { "id": "minecraft:coal", "value": "1/64" },
+    { "id": "minecraft:dirt", "value": "1/1024" },
+    { "id": "minecraft:coarse_dirt", "value": "1/512" },
+    { "id": "minecraft:stone", "value": "1/8192" },
+    { "id": "minecraft:cobblestone", "value": "1/4096" }
+  ]
+}

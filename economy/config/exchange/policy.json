@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "prohibitions": [
+    {
+      "id": "administrative-command-items",
+      "targets": {
+        "items": [
+          "minecraft:command_block",
+          "minecraft:chain_command_block",
+          "minecraft:repeating_command_block",
+          "minecraft:command_block_minecart"
+        ]
+      },
+      "deny": ["accept_as_offering", "grant_as_reward"],
+      "reason": "Administrative command execution is outside the economy."
+    }
+  ]
+}

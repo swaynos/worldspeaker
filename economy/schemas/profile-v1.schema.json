@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://worldspeaker.invalid/economy/profile-v1.schema.json",
+  "title": "Worldspeaker economy profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "taxonomy", "valuation", "exchangePolicy"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "taxonomy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base", "ownerExtensions", "generationPolicy"],
+      "properties": {
+        "base": { "$ref": "#/$defs/reference" },
+        "ownerExtensions": { "$ref": "#/$defs/reference" },
+        "generationPolicy": { "$ref": "#/$defs/reference" }
+      }
+    },
+    "valuation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline", "calculationPolicy", "derivationPolicy", "ownerRules"],
+      "properties": {
+        "baseline": { "$ref": "#/$defs/reference" },
+        "calculationPolicy": { "$ref": "#/$defs/reference" },
+        "derivationPolicy": { "$ref": "#/$defs/reference" },
+        "ownerRules": { "$ref": "#/$defs/reference" }
+      }
+    },
+    "exchangePolicy": { "$ref": "#/$defs/reference" }
+  },
+  "$defs": {
+    "reference": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "pattern": "^(?!/)(?![A-Za-z][A-Za-z0-9+.-]*:).+"
+    }
+  }
+}

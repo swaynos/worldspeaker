@@ -1,0 +1,13 @@
+{
+  "name": "worldspeaker-economy-private-operator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test:economy": "node --test economy/test/*.test.mjs",
+    "check": "npm run test:economy"
+  }
+}

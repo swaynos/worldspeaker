@@ -60,6 +60,24 @@ dependencies {
 
 dependencyLocking {
     lockAllConfigurations()
+    def osName = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+    def architecture = System.getProperty('os.arch').toLowerCase(Locale.ROOT)
+    def lockOs = osName.contains('linux') ? 'linux' :
+        ((osName.contains('mac') || osName.contains('darwin')) ? 'macos' :
+            (osName.contains('windows') ? 'windows' : null))
+    def lockArchitecture = architecture in ['x86_64', 'amd64', 'x64'] ? 'x86_64' :
+        (architecture in ['aarch64', 'arm64'] ? 'aarch64' : null)
+    if (lockOs == null || lockArchitecture == null) {
+        throw new GradleException("WS-GRADLE-LOCK-PLATFORM-UNSUPPORTED: cannot select a dependency lock for ${osName}/${architecture}.")
+    }
+    // Keep Linux x86-64 at Gradle's conventional path for disposable build
+    // fixtures that copy the project lockfile as a single file.
+    def platformLockFile = lockOs == 'linux' && lockArchitecture == 'x86_64' ?
+        file('gradle.lockfile') : file("gradle-lockfiles/${lockOs}-${lockArchitecture}.lockfile")
+    if (!platformLockFile.isFile() && !gradle.startParameter.writeDependencyLocks) {
+        throw new GradleException("WS-GRADLE-LOCKFILE-MISSING: expected ${platformLockFile}; seed it from a reviewed lockfile and regenerate on this platform with --write-locks.")
+    }
+    lockFile = platformLockFile
 }
 
 def generatedContractResources = layout.buildDirectory.dir('generated/compatibility-resources')
@@ -303,14 +321,14 @@ def candidateBuildFacts = {
         kernel: System.getProperty('os.version')
     ]
 }
-def verifyCandidateBuildEnvironment = {
+def verifyCandidateBuildEnvironment = { boolean productionJarOnly = false ->
     def facts = candidateBuildFacts.call()
     def expectedVersion = candidateJava.runtimeVersion.toString()
     def expectedVendor = candidateJava.vendor.toString()
     def expectedMajor = candidateJava.major.toString()
     def refusals = []
 
-    if (candidatePlatform != 'Linux x86-64') {
+    if (!productionJarOnly && candidatePlatform != 'Linux x86-64') {
         refusals << "WS-CANDIDATE-PLATFORM-CONTRACT: manifest platform '${candidatePlatform}' does not match the finite candidate platform Linux x86-64."
     }
     if (facts.gradleJavaVendor != expectedVendor) {
@@ -331,14 +349,48 @@ def verifyCandidateBuildEnvironment = {
     if (facts.compilerJavaMajor != expectedMajor) {
         refusals << "WS-CANDIDATE-TOOLCHAIN-MAJOR-MISMATCH: Java compiler major is ${facts.compilerJavaMajor}; expected ${expectedMajor}."
     }
-    if (!facts.osName.equalsIgnoreCase('Linux') || facts.osArchitecture != 'x86_64' || facts.compilerArchitecture != 'x86_64' ||
+    if (productionJarOnly) {
+        def portableOs = facts.osName.equalsIgnoreCase('Linux') ||
+            facts.osName.toLowerCase(Locale.ROOT) in ['mac os x', 'macos', 'darwin']
+        if (!portableOs || !(facts.osArchitecture in ['x86_64', 'aarch64']) ||
+            facts.compilerArchitecture != facts.osArchitecture) {
+            refusals << "WS-PRODUCTION-JAR-PLATFORM-MISMATCH: requires native Linux or macOS x86-64/aarch64 with a reviewed platform lockfile; observed ${facts.osName}/${facts.osArchitecture}, compiler/${facts.compilerArchitecture}."
+        }
+    } else if (!facts.osName.equalsIgnoreCase('Linux') || facts.osArchitecture != 'x86_64' || facts.compilerArchitecture != 'x86_64' ||
         facts.distributionId != 'ubuntu' || facts.distributionVersion != '24.04') {
         refusals << "WS-CANDIDATE-PLATFORM-MISMATCH: expected Ubuntu 24.04 Linux x86-64; observed ${facts.distributionId} ${facts.distributionVersion}, ${facts.osName}/${facts.osArchitecture}, compiler/${facts.compilerArchitecture}."
     }
     if (!refusals.isEmpty()) {
         throw new GradleException(refusals.join('\n'))
     }
-    logger.lifecycle("WS-CANDIDATE-BUILD-ENVIRONMENT: ${expectedVendor} ${expectedVersion}; Ubuntu 24.04 Linux x86-64; kernel ${facts.kernel}.")
+    if (productionJarOnly) {
+        logger.lifecycle("WS-PRODUCTION-JAR-BUILD-ENVIRONMENT: ${expectedVendor} ${expectedVersion}; native ${facts.osName}/${facts.osArchitecture}; runtime JAR only, not distribution qualification.")
+    } else {
+        logger.lifecycle("WS-CANDIDATE-BUILD-ENVIRONMENT: ${expectedVendor} ${expectedVersion}; Ubuntu 24.04 Linux x86-64; kernel ${facts.kernel}.")
+    }
+}
+
+def verifyProductionJarBuildEnvironment = {
+    def development = project.findProperty('localDevelopment')?.toString()
+    if (development != null && development != 'false') {
+        throw new GradleException('WS-PRODUCTION-JAR-DEVELOPMENT-FORBIDDEN: omit localDevelopment or use -PlocalDevelopment=false; production JARs never allow development runtime bypasses.')
+    }
+    verifyCandidateBuildEnvironment.call(true)
+    if (gradle.gradleVersion != deployment.buildDependencies.gradle) {
+        throw new GradleException("WS-PRODUCTION-JAR-GRADLE-MISMATCH: expected Gradle ${deployment.buildDependencies.gradle}; observed ${gradle.gradleVersion}.")
+    }
+    [['node', deployment.openclaw.node], ['npm', deployment.openclaw.npm]].each { tool ->
+        def stdout = new ByteArrayOutputStream()
+        def result = executionServices.execOperations.exec {
+            commandLine tool[0], '--version'
+            standardOutput = stdout
+            ignoreExitValue = true
+        }
+        def observed = stdout.toString('UTF-8').trim().replaceFirst(/^v/, '')
+        if (result.exitValue != 0 || observed != tool[1]) {
+            throw new GradleException("WS-PRODUCTION-JAR-TOOL-MISMATCH: expected ${tool[0]} ${tool[1]}; observed '${observed}'.")
+        }
+    }
 }
 
 tasks.register('verifyCandidateBuildEnvironment') {
@@ -350,6 +402,10 @@ tasks.register('verifyCandidateBuildEnvironment') {
 }
 
 gradle.taskGraph.whenReady { graph ->
+    def productionJarRequested = graph.hasTask(tasks.named('assembleProductionJar').get())
+    if (productionJarRequested) {
+        verifyProductionJarBuildEnvironment.call()
+    }
     if (graph.hasTask(tasks.named('assembleCandidate').get())) {
         // Refuse before build/package dependencies can emit candidate outputs.
         // localDevelopment is deliberately not consulted for artifact assembly.
@@ -358,7 +414,7 @@ gradle.taskGraph.whenReady { graph ->
     def releaseAssemblyRequested = graph.hasTask(tasks.named('assembleRelease').get()) ||
         graph.hasTask(tasks.named('verifyReleaseCompatibility').get())
     def localCompilationOrTestRequested = graph.allTasks.any { task -> task.name in ['compileJava', 'compileTestJava', 'test'] }
-    if (localCompilationOrTestRequested && !releaseAssemblyRequested) {
+    if (localCompilationOrTestRequested && !releaseAssemblyRequested && !productionJarRequested) {
         try {
             verifyCandidateBuildEnvironment.call()
         } catch (GradleException mismatch) {
@@ -482,6 +538,33 @@ tasks.register('verifyServerOnly', Exec) {
     doFirst {
         commandLine 'node', file('tools/compat/verify-server-only.mjs').absolutePath,
                 '--jar', tasks.named('jar').get().archiveFile.get().asFile.absolutePath
+    }
+}
+
+tasks.register('assembleProductionJar') {
+    group = 'build'
+    description = 'Builds a production-mode runtime JAR on a pinned native Linux/macOS toolchain; does not assemble or qualify a distribution.'
+    dependsOn tasks.named('jar'), tasks.named('validateDeploymentContract'), tasks.named('verifyServerOnly')
+    // Always inspect the actual archive, even if dependencies are up-to-date or excluded.
+    outputs.upToDateWhen { false }
+    doLast {
+        verifyProductionJarBuildEnvironment.call()
+        def archive = tasks.named('jar').get().archiveFile.get().asFile
+        verifyServerOnlyArchive.call(archive)
+        def stdout = new ByteArrayOutputStream()
+        def compiler = tasks.named('compileJava', JavaCompile).get().javaCompiler.get().metadata
+        def result = executionServices.execOperations.exec {
+            commandLine new File(compiler.installationPath.asFile, 'bin/javap').absolutePath,
+                '-constants', '-classpath', archive.absolutePath, 'org.worldspeaker.generated.DeploymentFacts'
+            standardOutput = stdout
+            ignoreExitValue = true
+        }
+        if (result.exitValue != 0 || !stdout.toString('UTF-8').readLines().any {
+            it.trim() == 'public static final java.lang.String LOCAL_DEVELOPMENT_ALLOWED = "false";'
+        }) {
+            throw new GradleException('WS-PRODUCTION-JAR-DEVELOPMENT-FLAG: actual archive must contain String LOCAL_DEVELOPMENT_ALLOWED="false"; stale development archives are forbidden.')
+        }
+        logger.lifecycle("WS-PRODUCTION-JAR-PASS: ${archive}; LOCAL_DEVELOPMENT_ALLOWED=false; server-only verified; no distribution qualification.")
     }
 }
 
