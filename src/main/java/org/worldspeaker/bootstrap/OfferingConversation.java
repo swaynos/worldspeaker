@@ -1,0 +1,221 @@
+package org.worldspeaker.bootstrap;
+
+import org.worldspeaker.economy.WorldOfferingRepository;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+/** Real, deliberately bounded English dialogue, authored and controlled by the server, not an LLM.
+ * No text reply from a companion can start/confirm/select a repository. No item effects exist. */
+public final class OfferingConversation implements AutoCloseable {
+    public static final int MAX_SESSIONS = 32;
+    public static final long WINDOW_NANOS = TimeUnit.SECONDS.toNanos(30);
+    public enum Turn { BEGIN, LOOK, CONFIRM, CANCEL, CLARIFY, UNRELATED }
+    public enum Phase { AWAITING_REPOSITORY, AWAITING_CONFIRMATION, ASSESSING }
+    public record Anchor(String conversationId, String replyToMessageId) {}
+    public record Context(InteractionIngress.SourceFacts source, Object world, Object owner, Object configuration,
+                          long generation, long gateGeneration, long connectionGeneration, String characterId) {
+        boolean same(Context b) {
+            return b != null && source.playerId().equals(b.source.playerId()) && source.player() == b.source.player() &&
+                    source.connection() == b.source.connection() && source.worldId().equals(b.source.worldId()) &&
+                    world == b.world && owner == b.owner && configuration == b.configuration &&
+                    generation == b.generation && gateGeneration == b.gateGeneration && connectionGeneration == b.connectionGeneration && characterId.equals(b.characterId);
+        }
+    }
+    public record Assessment(String status, String context) {
+        public Assessment {
+            if (!List.of("VALUED", "OWNER_RULE", "PROHIBITED", "UNRESOLVED", "UNAVAILABLE", "STALE").contains(status) ||
+                    context == null || !context.matches("[a-f0-9]{64}|")) throw new IllegalArgumentException("invalid receipt");
+        }
+    }
+    public interface Access {
+        long now();
+        Context current(UUID playerId);
+        WorldOfferingRepository.Access repository(Context context);
+        /** Bounded asynchronous worker; completion is delivered on this controller's server tick. */
+        boolean assess(String request, Consumer<Assessment> completion);
+        boolean verify(String context, Consumer<Assessment> completion);
+        void tick();
+        void close();
+    }
+    @FunctionalInterface public interface Publisher { boolean send(String message); }
+    private static final class Session {
+        final Context context;
+        final String id = UUID.randomUUID().toString();
+        long revision;
+        long openedAt;
+        String answerId;
+        Phase phase;
+        WorldOfferingRepository.Snapshot selection;
+        Session(Context context) { this.context = context; }
+    }
+    private final Access access;
+    private final Map<UUID, Session> sessions = new HashMap<>();
+    private boolean closed;
+    public OfferingConversation(Access access) { this.access = java.util.Objects.requireNonNull(access); }
+
+    /** Recognition is explicit whole-turn grammar; never a substring 'trade' trigger or universal NLU claim. */
+    public static Turn parse(String text, String displayName, List<String> aliases, boolean addressed) {
+        if (text == null || !NaturalAddressParser.isSafeVisibleInput(text) || text.length() > 512) return Turn.UNRELATED;
+        String value = NaturalAddressParser.normalize(text).strip().replace('’', '\'');
+        if (addressed) {
+            java.util.ArrayList<String> names = new java.util.ArrayList<>(aliases);
+            names.add(displayName);
+            names.sort(java.util.Comparator.comparingInt(String::length).reversed());
+            boolean stripped = false;
+            for (String name : names) {
+                String n = NaturalAddressParser.normalize(name);
+                if (value.startsWith(n) && (value.length() == n.length() || ",:! .".indexOf(value.charAt(n.length())) >= 0)) {
+                    value = value.substring(n.length()).replaceFirst("^[,:! .]+", "").strip(); stripped = true; break;
+                }
+            }
+            if (!stripped) return Turn.UNRELATED;
+        }
+        value = value.replaceFirst("[.!?]+$", "").replaceAll("\\s+", " ").strip();
+        if (List.of("i have an offering", "i have offering", "i'd like to make an offering", "i would like to make an offering",
+                "i want to make an offering", "i want to offer", "i want to trade", "i'd like to trade", "can i make an offering", "can we trade", "i have an offering for you", "i have a trade", "i have something to offer", "i would like to trade").contains(value)) return Turn.BEGIN;
+        if (List.of("the chest i'm looking at", "the chest i am looking at", "this chest", "that chest", "this double chest",
+                "the barrel i'm looking at", "the barrel i am looking at", "this barrel", "that barrel", "the container i'm looking at").contains(value)) return Turn.LOOK;
+        if (List.of("yes", "yes please", "confirm", "i confirm", "all its contents", "consider all its contents").contains(value)) return Turn.CONFIRM;
+        if (List.of("cancel", "never mind", "nevermind", "no", "stop").contains(value)) return Turn.CANCEL;
+        if (List.of("where", "which chest", "what do you mean", "how", "how do i choose", "that one", "over there", "the chest over there", "the chest by the tree", "my inventory", "my ender chest", "in my hand", "this shulker box").contains(value)) return Turn.CLARIFY;
+        return Turn.UNRELATED;
+    }
+    private Session live(Context context, long capturedAt, long now) {
+        if (closed || context == null) return null;
+        Session s = sessions.get(context.source.playerId());
+        if (s == null) return null;
+        if (!s.context.same(context) || !context.same(access.current(context.source.playerId())) ||
+                capturedAt - s.openedAt < 0 || capturedAt - s.openedAt >= WINDOW_NANOS ||
+                now - s.openedAt < 0 || now - s.openedAt >= WINDOW_NANOS) {
+            sessions.remove(context.source.playerId()); return null;
+        }
+        return s;
+    }
+    /** An inert recognition anchor, never a grant. Unsupported ambient text invalidates, but is NOT captured. */
+    public Anchor contextual(Context context, String text, long capturedAt) {
+        Session s = live(context, capturedAt, access.now());
+        if (s == null) return null;
+        Turn turn = parse(text, "", List.of(), false);
+        boolean expected = turn == Turn.CANCEL || turn == Turn.CLARIFY ||
+                s.phase == Phase.AWAITING_REPOSITORY && turn == Turn.LOOK ||
+                s.phase == Phase.AWAITING_CONFIRMATION && (turn == Turn.CONFIRM || turn == Turn.LOOK);
+        if (!expected) { invalidate(context.source.playerId()); return null; }
+        return s.answerId == null ? null : new Anchor(s.id, s.answerId);
+    }
+    public boolean handles(Context context, String text, boolean addressed, String name, List<String> aliases) {
+        Turn turn = parse(text, name, aliases, addressed);
+        if (addressed && turn == Turn.BEGIN) return true;
+        if (context != null && turn == Turn.UNRELATED) { invalidate(context.source.playerId()); return false; }
+        return context != null && sessions.containsKey(context.source.playerId());
+    }
+    public void accept(Context context, String text, boolean addressed, String name, List<String> aliases,
+                       InteractionIngress.Captured capture, Publisher publisher) {
+        if (closed || context == null || !context.same(access.current(context.source.playerId()))) return;
+        long age = access.now() - capture.capturedAtNanos();
+        if (age < 0 || age >= WINDOW_NANOS) { invalidate(context.source.playerId()); return; }
+        UUID player = context.source.playerId();
+        Turn turn = parse(text, name, aliases, addressed);
+        Session s = live(context, capture.capturedAtNanos(), access.now());
+        if (turn == Turn.BEGIN && addressed) {
+            invalidate(player);
+            if (sessions.size() >= MAX_SESSIONS) { publisher.send("I can't consider another offering right now."); return; }
+            s = new Session(context);
+            sessions.put(player, s);
+            ask(s, Phase.AWAITING_REPOSITORY, "Where is your offering? Look at a chest or barrel and tell me which one. Nothing will be taken.", publisher);
+            return;
+        }
+        if (s == null) { publisher.send("Please start again by asking to make an offering."); return; }
+        if (!addressed && (!s.id.equals(capture.conversationId()) || !java.util.Objects.equals(s.answerId, capture.replyToMessageId()))) {
+            invalidate(player); return;
+        }
+        if (turn == Turn.CANCEL || turn == Turn.UNRELATED) {
+            invalidate(player);
+            publisher.send("I've set that offering aside. Nothing was taken."); return;
+        }
+        if (s.phase == Phase.ASSESSING) { publisher.send("I'm still considering that offering. Nothing has been taken."); return; }
+        if (turn == Turn.LOOK) {
+            try { s.selection = WorldOfferingRepository.resolve(access.repository(context)); }
+            catch (RuntimeException unavailable) {
+                s.selection = null;
+                ask(s, Phase.AWAITING_REPOSITORY, "I can't use that repository. Choose an accessible, unlocked chest or barrel with items, and look at it.", publisher); return;
+            }
+            ask(s, Phase.AWAITING_CONFIRMATION, "This " + s.selection.label() + ", then. May I consider all its contents? Nothing will be taken. Say yes to confirm.", publisher);
+            return;
+        }
+        if (turn == Turn.CONFIRM && s.phase == Phase.AWAITING_CONFIRMATION && s.selection != null) {
+            if (!s.selection.matches(access.repository(context))) { changed(s, publisher); return; }
+            Session selected = s;
+            s.phase = Phase.ASSESSING;
+            s.answerId = null; // no unnamed replies while work is in flight
+            s.revision++;
+            long revision = s.revision;
+            if (!publisher.send("I'll consider those contents. Nothing will be taken.")) { invalidate(player); return; }
+            boolean queued = access.assess(s.selection.request(player, revision), result -> {
+                if (!current(selected, revision)) return;
+                if (!selected.selection.matches(access.repository(context))) { changed(selected, publisher); return; }
+                if (result.status().equals("STALE")) { changed(selected, publisher); return; }
+                if (result.context().isEmpty()) { finish(selected, result.status(), publisher); return; }
+                if (!access.verify(result.context(), verified -> {
+                    if (!current(selected, revision)) return;
+                    if (!selected.selection.matches(access.repository(context)) || !verified.status().equals("VALUED") || !verified.context().equals(result.context())) {
+                        changed(selected, publisher); return;
+                    }
+                    finish(selected, result.status(), publisher);
+                })) finish(selected, "UNAVAILABLE", publisher);
+            });
+            if (!queued) finish(selected, "UNAVAILABLE", publisher);
+            return;
+        }
+        ask(s, s.phase, s.phase == Phase.AWAITING_CONFIRMATION
+                ? "May I consider all the contents of that repository? Say yes, cancel, or choose another chest. Nothing will be taken."
+                : "Look at a chest or barrel and say: the chest I'm looking at. Nothing will be taken.", publisher);
+    }
+    private boolean current(Session s, long revision) {
+        return sessions.get(s.context.source.playerId()) == s && s.revision == revision &&
+                live(s.context, access.now(), access.now()) == s;
+    }
+    private void ask(Session s, Phase phase, String text, Publisher publisher) {
+        s.answerId = null;
+        if (!s.context.same(access.current(s.context.source.playerId())) || !publisher.send(text)) { invalidate(s.context.source.playerId()); return; }
+        s.phase = phase;
+        s.openedAt = access.now();
+        s.revision++;
+        s.answerId = UUID.randomUUID().toString(); // assigned only AFTER successful server publication
+    }
+    private void changed(Session s, Publisher publisher) {
+        s.selection = null;
+        ask(s, Phase.AWAITING_REPOSITORY, "That offering changed or is no longer available. Please choose the repository again. Nothing was taken.", publisher);
+    }
+    private void finish(Session s, String status, Publisher publisher) {
+        invalidate(s.context.source.playerId());
+        publisher.send(switch (status) {
+            case "VALUED", "OWNER_RULE" -> "I can consider these contents as an offering. This is only an assessment; nothing was taken or promised in return.";
+            case "PROHIBITED" -> "I can't accept those contents as an offering. Nothing was taken.";
+            case "UNRESOLVED" -> "I can't judge all those contents, so I haven't approved the offering. Nothing was taken.";
+            default -> "I can't assess that offering right now. Nothing was taken.";
+        });
+    }
+    /** Cancellation is bound to the authenticated actor/actual viewer, never a claimed UUID alone. */
+    public void invalidateSource(InteractionIngress.SourceFacts source) {
+        if (source == null || !source.authenticatedPlayer()) return;
+        Session s = sessions.get(source.playerId());
+        if (s != null && s.context.source.player() == source.player() &&
+                s.context.source.connection() == source.connection()) sessions.remove(source.playerId());
+    }
+    /** Called after another publication attempt, not request admission. UNKNOWN is ambiguous: fail closed.
+     * Own offering prompts do not call this observer; ask() arms only after their successful delivery. */
+    public void otherPublication(InteractionIngress.SourceFacts viewer, FirstReplyScheduler.PublicationResult result) {
+        if (result != FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT) invalidateSource(viewer);
+    }
+    public void invalidate(UUID player) { sessions.remove(player); }
+    public void tick() {
+        if (closed) return;
+        access.tick();
+        for (Session s : List.copyOf(sessions.values())) live(s.context, access.now(), access.now());
+    }
+    @Override public void close() { closed = true; sessions.clear(); access.close(); }
+}

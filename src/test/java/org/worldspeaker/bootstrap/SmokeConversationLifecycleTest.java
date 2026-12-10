@@ -3,6 +3,8 @@ package org.worldspeaker.bootstrap;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 import org.worldspeaker.compat.AttentionPolicy;
 import org.worldspeaker.ability.AbilityPolicyResolver;
@@ -64,6 +66,85 @@ class SmokeConversationLifecycleTest {
     private static final String QUERY_B = "00000000-0000-4000-8000-000000000022";
     private static final String CHALLENGE = "ERERERERERERERERERERERERERERERERERERERERERE";
     private static final String SERVER_EPOCH = "00000000-0000-4000-8000-000000000019";
+
+    @ParameterizedTest
+    @ValueSource(strings={"answer", "failure", "ack", "progress", "unknown"})
+    void interveningCompanionPublicationCancelsTheOfferingQuestionAtActualDelivery(String kind) throws Exception {
+        try(Harness h=new Harness(30,false,(InvocationRateLimiter)null,true)) {
+            h.admit("A previously admitted delayed question");h.tickAt(START_NANOS);
+            JsonObject request=h.awaitFrame("dialogue.request");
+            if(kind.equals("progress")) {
+                h.tickAt(START_NANOS+TimeUnit.MILLISECONDS.toNanos(750));h.awaitAcknowledgementOffer();h.tickCurrentTime();
+            }
+            var f=h.installOffering();h.natural("Archivist, I have an offering");h.natural("the chest I'm looking at");
+            assertTrue(h.game.publishedLines().getLast().contains("all its contents"));
+            if(kind.equals("ack"))h.tickAt(START_NANOS+TimeUnit.MILLISECONDS.toNanos(750));
+            else if(kind.equals("progress"))h.tickAt(START_NANOS+TimeUnit.SECONDS.toNanos(10));
+            else {
+                var delayed=new CompletableFuture<Void>();
+                delayed.thenRun(()->{if(kind.equals("failure"))h.sendFailure(request);else h.sendAnswer(request,"Shall I explain the earlier answer?");});
+                if(kind.equals("unknown"))h.game.enqueueResult(FirstReplyScheduler.PublicationResult.UNKNOWN);
+                delayed.complete(null);
+                assertNotNull(f.controller.contextual(f.context,"yes",f.now),"mere completion/admission is not publication");
+                h.tickCurrentTime();
+            }
+            assertTrue(h.game.attempts().size()>=3,"the intervening publisher actually ran: "+kind);
+            h.natural("yes");assertNull(f.request,"a bare yes must not confirm the superseded repository: "+kind);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"other-viewer","definitely-unsent"})
+    void nonInterveningPublicationDoesNotStealValidOfferingConsent(String kind) {
+        try(Harness h=new Harness(30,false,(InvocationRateLimiter)null,true)) {
+            h.admit(kind.equals("other-viewer")?h.secondPlayer:h.player,"Earlier delayed request");h.tickAt(START_NANOS);
+            JsonObject request=h.awaitFrame("dialogue.request");
+            var f=h.installOffering();h.natural("Archivist, I have an offering");h.natural("the chest I'm looking at");
+            if(kind.equals("definitely-unsent"))h.game.enqueueResult(FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT);
+            h.sendAnswer(request,"A reply that is not an intervening publication to this viewer.");h.tickCurrentTime();
+            h.natural("yes");assertNotNull(f.request,kind);
+            f.controller.tick();f.controller.tick();assertTrue(h.game.publishedLines().getLast().contains("only an assessment"));
+        }
+    }
+
+    @Test
+    void oldConnectionPublicationCannotCancelANewerConnectionQuestionOpenedAfterThatSend() {
+        try(Harness h=new Harness(30,false,(InvocationRateLimiter)null,true)) {
+            h.admit("An older connection's request");h.tickAt(START_NANOS);JsonObject request=h.awaitFrame("dialogue.request");
+            var f=h.installOffering();h.natural("Archivist, I have an offering");h.natural("the chest I'm looking at");
+            h.game.onNextSubmit(()->{
+                h.game.replaceConnection(h.player);
+                var c=f.context;
+                f.context=new OfferingConversation.Context(h.game.sourceFacts(h.player),c.world(),c.owner(),c.configuration(),c.generation(),c.gateGeneration(),2,c.characterId());
+                h.natural("Archivist, I have an offering");h.natural("the chest I'm looking at");
+            });
+            h.sendAnswer(request,"This output belonged to the older connection.");h.tickCurrentTime();
+            h.natural("yes");assertNotNull(f.request,"observation uses the connection that received the intervening send, not a later replacement");
+        }
+    }
+
+    @Test
+    void interveningPublicationAlsoRevokesAnAlreadyConfirmedInFlightAssessment() {
+        try(Harness h=new Harness(30,false,(InvocationRateLimiter)null,true)) {
+            h.admit("An old delayed question");h.tickAt(START_NANOS);JsonObject request=h.awaitFrame("dialogue.request");
+            var f=h.installOffering();h.natural("Archivist, I have an offering");h.natural("the chest I'm looking at");h.natural("yes");
+            assertNotNull(f.request);h.sendAnswer(request,"Shall we discuss something else?");h.tickCurrentTime();
+            int published=h.game.publishedLines().size();f.controller.tick();f.controller.tick();
+            assertEquals(published,h.game.publishedLines().size(),"old async callbacks cannot publish after supersession");
+        }
+    }
+
+    @Test
+    void previouslyQueuedIngressNoticeRevokesAQuestionOnlyWhenItsPublicationActuallyOccurs() {
+        try(Harness h=new Harness(30,false,(InvocationRateLimiter)null,true)) {
+            InteractionIngress.execute(InteractionIngress.Captured.capture(h.clock::get,InteractionIngress.Origin.COMMAND),h.player,
+                    "worldspeaker help",InteractionIngress.Route.HELP,null,h.ingress);
+            var f=h.installOffering();h.natural("Archivist, I have an offering");h.natural("the chest I'm looking at");
+            assertNotNull(f.controller.contextual(f.context,"yes",f.now));
+            h.tickCurrentTime();assertTrue(h.game.publishedLines().getLast().contains("Worldspeaker"));
+            h.natural("yes");assertNull(f.request);
+        }
+    }
 
     @TempDir
     Path temporaryDirectory;
@@ -2008,6 +2089,7 @@ class SmokeConversationLifecycleTest {
         volatile java.util.function.Consumer<InteractionIngress.Invocation> beforeConversationSubmit = ignored -> {};
         volatile Runnable beforeBeginExplicit = () -> {};
         final InteractionIngress.Port<Object> ingress;
+        private FakePlayer naturalSender; // synthetic native chat envelope only; never production identity
 
         Harness(int executionBudgetSeconds, boolean holdProgressSend) {
             this(executionBudgetSeconds, holdProgressSend, null, false);
@@ -2118,7 +2200,11 @@ class SmokeConversationLifecycleTest {
                     return InteractionIngress.SourceFacts.nonPlayer();
                 }
                 @Override public InteractionIngress.SourceFacts resolve(Object source, String input) {
-                    return game.sourceFacts(source);
+                    return game.sourceFacts(source == null && naturalSender != null ? naturalSender : source);
+                }
+                @Override public OfferingConversation offeringController() { return game.offeringController(); }
+                @Override public OfferingConversation.Context offeringContext(InteractionIngress.SourceFacts source) {
+                    return game.offering != null && game.offering.context.source().playerId().equals(source.playerId()) ? game.offering.context : null;
                 }
                 @Override public CompanionConfig config() { return config; }
                 @Override public TickMetrics metrics() { return metrics; }
@@ -2170,6 +2256,46 @@ class SmokeConversationLifecycleTest {
                     conversation.endFollowup(source);
                 }
             };
+        }
+
+        org.worldspeaker.economy.OfferingFixture installOffering() {
+            game.offering=new org.worldspeaker.economy.OfferingFixture(game.sourceFacts(player));
+            game.offering.now=clock.get();return game.offering;
+        }
+        /** Only the native chat/game envelope is fake: callback, ingress, coordinator and publication observer are real. */
+        void natural(String text) {
+            naturalSender=player;
+            try {
+            if(game.offering!=null)game.offering.now=clock.get();
+            NaturalAddressListener.createCallback(new NaturalAddressListener.Access() {
+                @Override public long monotonicNanos(){return clock.get();}
+                @Override public long wallTimeMillis(){return WALL_MILLIS;}
+                @Override public boolean isServerThread(){return true;}
+                @Override public Object activeEpoch(){return serviceEpoch;}
+                @Override public boolean isCurrentEpoch(Object e){return e==serviceEpoch;}
+                @Override public Object currentServer(Object e,net.minecraft.server.level.ServerPlayer p){return serviceEpoch;}
+                @Override public CompanionConfig config(Object e){return config;}
+                @Override public InteractionIngress.SourceFacts resolveSender(Object e,Object server,net.minecraft.server.level.ServerPlayer p){return game.sourceFacts(player);}
+                @Override public NaturalAddressListener.PlayerRoster onlineRoster(Object e,Object server){return new NaturalAddressListener.PlayerRoster(){
+                    @Override public int size(){return 1;}
+                    @Override public NaturalAddressListener.PlayerIdentity playerAt(int i){return new NaturalAddressListener.PlayerIdentity(playerId,player.name);}
+                };}
+                @Override public InteractionIngress.Port<net.minecraft.server.level.ServerPlayer> ingress(Object e,Object server){
+                    @SuppressWarnings({"unchecked","rawtypes"}) InteractionIngress.Port<net.minecraft.server.level.ServerPlayer> port=(InteractionIngress.Port)ingress;return port;
+                }
+                @Override public OfferingConversation.Anchor offeringAnchor(Object e,Object server,InteractionIngress.SourceFacts source,String value,long at){
+                    return game.offering==null?null:game.offering.controller.contextual(game.offering.context,value,at);
+                }
+                @Override public void invalidateFollowup(Object e,UUID id){
+                    if(game.offering!=null)game.offering.controller.invalidateSource(game.sourceFacts(player));conversation.invalidateFollowup(id);
+                }
+                @Override public boolean isOrdinaryChat(net.minecraft.network.chat.ChatType.Bound p){return true;}
+                @Override public boolean hasSignature(net.minecraft.network.chat.PlayerChatMessage m){return true;}
+                @Override public UUID signedSenderId(net.minecraft.network.chat.PlayerChatMessage m){return playerId;}
+                @Override public boolean isPassThrough(net.minecraft.network.chat.PlayerChatMessage m){return true;}
+                @Override public String signedContent(net.minecraft.network.chat.PlayerChatMessage m){return text;}
+            }).onChatMessage(null,null,null);
+            } finally { naturalSender=null; }
         }
 
         InteractionIngress.Invocation admit(String text) {
@@ -2542,6 +2668,8 @@ class SmokeConversationLifecycleTest {
     }
 
     static final class FakeGamePort implements SmokeConversation.GamePort {
+        org.worldspeaker.economy.OfferingFixture offering;
+        @Override public OfferingConversation offeringController() { return offering==null?null:offering.controller; }
         private final Map<UUID, FakePlayer> playersById = new ConcurrentHashMap<>();
         private final Map<FakePlayer, UUID> idsByPlayer = new ConcurrentHashMap<>();
         private final Map<FakePlayer, Object> connections = new ConcurrentHashMap<>();

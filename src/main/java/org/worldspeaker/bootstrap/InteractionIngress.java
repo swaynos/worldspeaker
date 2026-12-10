@@ -206,6 +206,8 @@ public final class InteractionIngress {
         default long monotonicNanos() { return System.nanoTime(); }
         default FirstReplyScheduler firstReplyScheduler() { return FirstReplyScheduler.system(); }
         Outcome submit(SourceFacts source, String text, Invocation invocation);
+        default OfferingConversation offeringController() { return null; }
+        default OfferingConversation.Context offeringContext(SourceFacts source) { return null; }
         /** Invalidates the previous local revision before a new explicit invocation is authorized/admitted. */
         default FollowupWindow.Candidate beginExplicit(SourceFacts source, Captured captured) { return null; }
         /** Invalidates a previous revision when a safely recognized address is malformed. */
@@ -622,157 +624,219 @@ public final class InteractionIngress {
                 config == null ? CharacterChatStyle.PLAIN : config.characterChatStyle(),
                 port.rateLimiter());
 
-        if (!invocation.hasEvidenceReservation() || !invocation.hasCurrentEvidenceReservation()) {
-            return refuseForEvidenceUnavailable(captured, rawSource, source, invocation, port);
-        }
+        try {
+            if (!invocation.hasEvidenceReservation() || !invocation.hasCurrentEvidenceReservation()) {
+                return refuseForEvidenceUnavailable(captured, rawSource, source, invocation, port);
+            }
 
-        if (!authenticated) {
-            invocation.recordDecision(Outcome.UNAUTHENTICATED);
-            String message = resolvedSource.playerSource()
-                    ? "Worldspeaker requires a direct command from this authenticated online-mode player."
-                    : "Worldspeaker conversation commands require an authenticated player source.";
-            publish(source, rawSource, invocation, port, message, false, null,
-                    TickMetrics.FirstPublicSource.LOCAL_UNAUTHENTICATED,
-                    TickMetrics.FirstPublicDisposition.UNAUTHENTICATED, false);
-            return 0;
-        }
-
-        if (!captured.receiptMatches(resolvedSource.connection())) {
-            invocation.recordDecision(Outcome.RECEIPT_EVIDENCE_MISSING);
-            return 0;
-        }
-
-        invocation.chargeInvocation();
-
-        if (route == Route.HELP) {
-            invocation.recordDecision(Outcome.HELP);
-            return publish(source, rawSource, invocation, port, help(config, port.serviceActive()), false, null,
-                    TickMetrics.FirstPublicSource.COMMAND_HELP, TickMetrics.FirstPublicDisposition.HELP, false) ? 1 : 0;
-        }
-
-        if (captured.origin() == Origin.COMMAND && route == Route.ASK) {
-            invocation.followupCandidate(port.beginExplicit(source, captured));
-        } else if (captured.origin() == Origin.NATURAL_ADDRESS && route == Route.ASK) {
-            invocation.followupCandidate(port.beginExplicit(source, captured));
-        } else if (captured.origin() == Origin.NATURAL_ADDRESS && route == Route.INVALID) {
-            port.invalidateFollowup(source);
-        }
-
-        if (route == Route.END) {
-            if (config == null || !config.interactionPolicy().allows(source.playerId(), InteractionPolicy.CONVERSE_PERMISSION)) {
-                invocation.recordDecision(Outcome.DENIED);
-                publish(source, rawSource, invocation,
-                        port, "Worldspeaker: you are not authorized to converse with this character.", false, null,
-                        TickMetrics.FirstPublicSource.LOCAL_DENIED, TickMetrics.FirstPublicDisposition.DENIED, false);
+            if (!authenticated) {
+                invocation.recordDecision(Outcome.UNAUTHENTICATED);
+                String message = resolvedSource.playerSource()
+                        ? "Worldspeaker requires a direct command from this authenticated online-mode player."
+                        : "Worldspeaker conversation commands require an authenticated player source.";
+                publish(source, rawSource, invocation, port, message, false, null,
+                        TickMetrics.FirstPublicSource.LOCAL_UNAUTHENTICATED,
+                        TickMetrics.FirstPublicDisposition.UNAUTHENTICATED, false);
                 return 0;
             }
-            port.endFollowup(source);
-            invocation.recordDecision(Outcome.FOLLOWUP_ENDED);
-            boolean queued = publish(source, rawSource, invocation,
-                    port, "Follow-up recognition ended locally. This does not clear OpenClaw memory or cancel work already admitted.",
-                    false, null, TickMetrics.FirstPublicSource.LOCAL_FOLLOWUP_END,
-                    TickMetrics.FirstPublicDisposition.FOLLOWUP_ENDED, true);
-            return queued ? 1 : 0;
-        }
 
-        boolean naturalInvalid = captured.origin() == Origin.NATURAL_ADDRESS && route == Route.INVALID;
-        if (!naturalInvalid && (route != Route.ASK || text == null || text.isBlank() || text.length() > MAX_INPUT_LENGTH)) {
-            rejectOpeningCandidate(source, invocation, port);
-            invocation.recordDecision(Outcome.INVALID);
-            publish(source, rawSource, invocation, port, usage(), false, null,
-                    TickMetrics.FirstPublicSource.COMMAND_GUIDANCE, TickMetrics.FirstPublicDisposition.INVALID, false);
+            if (!captured.receiptMatches(resolvedSource.connection())) {
+                invocation.recordDecision(Outcome.RECEIPT_EVIDENCE_MISSING);
+                return 0;
+            }
+
+            invocation.chargeInvocation();
+
+            if (route == Route.HELP) {
+                invocation.recordDecision(Outcome.HELP);
+                return publish(source, rawSource, invocation, port, help(config, port.serviceActive()), false, null,
+                        TickMetrics.FirstPublicSource.COMMAND_HELP, TickMetrics.FirstPublicDisposition.HELP, false) ? 1 : 0;
+            }
+
+            if (captured.origin() == Origin.COMMAND && route == Route.ASK) {
+                invocation.followupCandidate(port.beginExplicit(source, captured));
+            } else if (captured.origin() == Origin.NATURAL_ADDRESS && route == Route.ASK) {
+                invocation.followupCandidate(port.beginExplicit(source, captured));
+            } else if (captured.origin() == Origin.NATURAL_ADDRESS && route == Route.INVALID) {
+                port.invalidateFollowup(source);
+            }
+
+            if (route == Route.END) {
+                if (config == null || !config.interactionPolicy().allows(source.playerId(), InteractionPolicy.CONVERSE_PERMISSION)) {
+                    invocation.recordDecision(Outcome.DENIED);
+                    publish(source, rawSource, invocation,
+                            port, "Worldspeaker: you are not authorized to converse with this character.", false, null,
+                            TickMetrics.FirstPublicSource.LOCAL_DENIED, TickMetrics.FirstPublicDisposition.DENIED, false);
+                    return 0;
+                }
+                port.endFollowup(source);
+                invocation.recordDecision(Outcome.FOLLOWUP_ENDED);
+                boolean queued = publish(source, rawSource, invocation,
+                        port, "Follow-up recognition ended locally. This does not clear OpenClaw memory or cancel work already admitted.",
+                        false, null, TickMetrics.FirstPublicSource.LOCAL_FOLLOWUP_END,
+                        TickMetrics.FirstPublicDisposition.FOLLOWUP_ENDED, true);
+                return queued ? 1 : 0;
+            }
+
+            boolean naturalInvalid = captured.origin() == Origin.NATURAL_ADDRESS && route == Route.INVALID;
+            if (!naturalInvalid && (route != Route.ASK || text == null || text.isBlank() || text.length() > MAX_INPUT_LENGTH)) {
+                rejectOpeningCandidate(source, invocation, port);
+                invocation.recordDecision(Outcome.INVALID);
+                publish(source, rawSource, invocation, port, usage(), false, null,
+                        TickMetrics.FirstPublicSource.COMMAND_GUIDANCE, TickMetrics.FirstPublicDisposition.INVALID, false);
+                return 0;
+            }
+
+            if (config == null || !port.serviceActive()) {
+                rejectOpeningCandidate(source, invocation, port);
+                Outcome unavailable = config == null ? Outcome.UNAVAILABLE_BEFORE_BOOTSTRAP : Outcome.UNAVAILABLE;
+                invocation.recordDecision(unavailable);
+                publish(source, rawSource, invocation, port,
+                        config == null ? "Worldspeaker is unavailable right now; no validated character configuration is loaded."
+                                : "Worldspeaker is unavailable right now.",
+                        false, null,
+                        TickMetrics.FirstPublicSource.LOCAL_UNAVAILABLE,
+                        TickMetrics.FirstPublicDisposition.UNAVAILABLE, false);
+                return 0;
+            }
+
+            if (!config.interactionPolicy().allows(source.playerId(), InteractionPolicy.CONVERSE_PERMISSION)) {
+                rejectOpeningCandidate(source, invocation, port);
+                invocation.recordDecision(Outcome.DENIED);
+                publish(source, rawSource, invocation, port,
+                        "Worldspeaker: you are not authorized to converse with this character.", false, null,
+                        TickMetrics.FirstPublicSource.LOCAL_DENIED,
+                        TickMetrics.FirstPublicDisposition.DENIED, false);
+                return 0;
+            }
+
+            if (naturalInvalid) {
+                rejectOpeningCandidate(source, invocation, port);
+                invocation.recordDecision(Outcome.INVALID);
+                publish(source, rawSource, invocation, port,
+                        "This addressed message could not be routed safely. Use /worldspeaker ask <text>.",
+                        false, null, TickMetrics.FirstPublicSource.NATURAL_INVALID,
+                        TickMetrics.FirstPublicDisposition.INVALID, true);
+                return 0;
+            }
+
+            if (invocation.invocationRateLimited()) {
+                rejectOpeningCandidate(source, invocation, port);
+                invocation.recordDecision(Outcome.RATE_LIMITED);
+                publish(source, rawSource, invocation, port,
+                        RATE_LIMIT_NOTICE, false,
+                        null, TickMetrics.FirstPublicSource.LOCAL_BUSY,
+                        TickMetrics.FirstPublicDisposition.BUSY, true);
+                return 0;
+            }
+
+            if (!invocation.hasCurrentEvidenceReservation()) {
+                return refuseForEvidenceUnavailable(captured, rawSource, source, invocation, port);
+            }
+
+            OfferingConversation offerings = port.offeringController();
+            OfferingConversation.Context offeringContext = port.offeringContext(source);
+            boolean addressedOffering = captured.origin() != Origin.FOLLOWUP;
+            String offeringText = captured.origin() == Origin.COMMAND ? config.characterDisplayName() + ", " + text : text;
+            if (offerings != null && offeringContext != null && offerings.handles(offeringContext, offeringText,
+                    addressedOffering, config.characterDisplayName(), config.characterAliases())) {
+                rejectOpeningCandidate(source, invocation, port);
+                InvocationRateLimiter.Charge charge = invocation.commitNewWork(metrics, () -> {});
+                if (charge == InvocationRateLimiter.Charge.EVIDENCE_UNAVAILABLE)
+                    return refuseForEvidenceUnavailable(captured, rawSource, source, invocation, port);
+                if (charge != InvocationRateLimiter.Charge.ALLOWED) {
+                    invocation.recordDecision(Outcome.RATE_LIMITED);
+                    return publish(source, rawSource, invocation, port, RATE_LIMIT_NOTICE, false, null,
+                            TickMetrics.FirstPublicSource.LOCAL_BUSY, TickMetrics.FirstPublicDisposition.BUSY, true) ? 1 : 0;
+                }
+                invocation.recordRequestLink(UUID.randomUUID().toString(), 0, 0, false);
+                invocation.recordDecision(Outcome.ADMITTED);
+                boolean[] first = {true};
+                offerings.accept(offeringContext, offeringText, addressedOffering, config.characterDisplayName(),
+                        config.characterAliases(), captured, message -> {
+                    if (!port.serviceActive() || !offeringContext.same(port.offeringContext(source))) return false;
+                    FirstReplyScheduler scheduler = invocation.scheduler();
+                    FirstReplyScheduler.Claim claim = scheduler.claimTerminal(invocation.firstReplySlot());
+                    FirstReplyScheduler.PublicationResult result;
+                    try {
+                        result = port.submitPlayerDisposition(source, message, true, config.characterDisplayName(),
+                                config.characterChatStyle(), true);
+                    } catch (RuntimeException unknown) { result = FirstReplyScheduler.PublicationResult.UNKNOWN; }
+                    if (result == null) result = FirstReplyScheduler.PublicationResult.UNKNOWN;
+                    if (claim == FirstReplyScheduler.Claim.CLAIMED_FIRST)
+                        scheduler.complete(invocation.firstReplySlot(), claim, result, FirstReplyScheduler.PublicationKind.TERMINAL);
+                    long at = scheduler.monotonicNanos();
+                    invocation.firstPublicDispatch().recordResult(result, metrics, at,
+                            TickMetrics.FirstPublicSource.LOCAL_SAFE_RESPONSE, TickMetrics.FirstPublicDisposition.ANSWERED);
+                    if (first[0]) {
+                        invocation.recordTerminal(result == FirstReplyScheduler.PublicationResult.SUBMITTED ? "ANSWER" : "FAILURE", result, at);
+                        first[0] = false;
+                    }
+                    return result == FirstReplyScheduler.PublicationResult.SUBMITTED;
+                });
+                return 1;
+            }
+            if (offerings != null && offeringContext != null) offerings.invalidate(source.playerId());
+
+            Outcome admission = port.submit(source, text, invocation);
+            if (admission == null) admission = Outcome.UNAVAILABLE;
+            if ((admission == Outcome.ADMITTED && !invocation.admissionWasCommitted(metrics)) ||
+                    (admission != Outcome.ADMITTED && !invocation.hasCurrentEvidenceReservation() &&
+                            !invocation.admissionWasCommitted(metrics))) {
+                return refuseForEvidenceUnavailable(captured, rawSource, source, invocation, port);
+            }
+            invocation.recordDecision(admission);
+            if (admission != Outcome.ADMITTED) rejectOpeningCandidate(source, invocation, port);
+            switch (admission) {
+                case ADMITTED -> { return 1; }
+                case COALESCED -> publish(source, rawSource, invocation, port, "I already have that request.", false,
+                        null, TickMetrics.FirstPublicSource.LOCAL_COALESCED,
+                        TickMetrics.FirstPublicDisposition.COALESCED, true);
+                case BUSY -> publish(source, rawSource, invocation, port, "I can't take another request right now.", false,
+                        null, TickMetrics.FirstPublicSource.LOCAL_BUSY,
+                        TickMetrics.FirstPublicDisposition.BUSY, true);
+                case RATE_LIMITED -> publish(source, rawSource, invocation, port,
+                        RATE_LIMIT_NOTICE, false,
+                        null, TickMetrics.FirstPublicSource.LOCAL_BUSY,
+                        TickMetrics.FirstPublicDisposition.BUSY, true);
+                case EXPIRED -> publish(source, rawSource, invocation, port,
+                        "That request was already too old to start. Please send it again.", false,
+                        null, TickMetrics.FirstPublicSource.LOCAL_SAFE_RESPONSE,
+                        TickMetrics.FirstPublicDisposition.FAILED, true);
+                case UNAVAILABLE, UNAVAILABLE_BEFORE_BOOTSTRAP -> publish(source, rawSource, invocation, port,
+                        "I can't serve that request right now.", false, null,
+                        TickMetrics.FirstPublicSource.LOCAL_UNAVAILABLE,
+                        TickMetrics.FirstPublicDisposition.UNAVAILABLE, true);
+                case DENIED -> publish(source, rawSource, invocation, port,
+                        "Worldspeaker: you are not authorized to converse with this character.", false, null,
+                        TickMetrics.FirstPublicSource.LOCAL_DENIED,
+                        TickMetrics.FirstPublicDisposition.DENIED, false);
+                case UNAUTHENTICATED -> publish(source, rawSource, invocation, port,
+                        "Worldspeaker requires a direct command from this authenticated online-mode player.", false, null,
+                        TickMetrics.FirstPublicSource.LOCAL_UNAUTHENTICATED,
+                        TickMetrics.FirstPublicDisposition.UNAUTHENTICATED, false);
+                case INVALID, HELP, FOLLOWUP_ENDED -> publish(source, rawSource, invocation, port, usage(), false, null,
+                        TickMetrics.FirstPublicSource.COMMAND_GUIDANCE,
+                        TickMetrics.FirstPublicDisposition.INVALID, false);
+            }
             return 0;
+        } finally {
+            // Every rejected turn revokes its actor's old consent, including failures before routing.
+            // Unauthenticated/redirected sources and missing receipts cannot name a cancellation target.
+            if (source.authenticatedPlayer() && captured.receiptMatches(source.connection()) &&
+                    invocation.outcome != Outcome.ADMITTED) invalidateOffering(source, port);
         }
+    }
 
-        if (config == null || !port.serviceActive()) {
-            rejectOpeningCandidate(source, invocation, port);
-            Outcome unavailable = config == null ? Outcome.UNAVAILABLE_BEFORE_BOOTSTRAP : Outcome.UNAVAILABLE;
-            invocation.recordDecision(unavailable);
-            publish(source, rawSource, invocation, port,
-                    config == null ? "Worldspeaker is unavailable right now; no validated character configuration is loaded."
-                            : "Worldspeaker is unavailable right now.",
-                    false, null,
-                    TickMetrics.FirstPublicSource.LOCAL_UNAVAILABLE,
-                    TickMetrics.FirstPublicDisposition.UNAVAILABLE, false);
-            return 0;
-        }
+    private static void invalidateOffering(SourceFacts source, Port<?> port) {
+        OfferingConversation controller = port.offeringController();
+        if (controller != null) controller.invalidateSource(source);
+    }
 
-        if (!config.interactionPolicy().allows(source.playerId(), InteractionPolicy.CONVERSE_PERMISSION)) {
-            rejectOpeningCandidate(source, invocation, port);
-            invocation.recordDecision(Outcome.DENIED);
-            publish(source, rawSource, invocation, port,
-                    "Worldspeaker: you are not authorized to converse with this character.", false, null,
-                    TickMetrics.FirstPublicSource.LOCAL_DENIED,
-                    TickMetrics.FirstPublicDisposition.DENIED, false);
-            return 0;
-        }
-
-        if (naturalInvalid) {
-            rejectOpeningCandidate(source, invocation, port);
-            invocation.recordDecision(Outcome.INVALID);
-            publish(source, rawSource, invocation, port,
-                    "This addressed message could not be routed safely. Use /worldspeaker ask <text>.",
-                    false, null, TickMetrics.FirstPublicSource.NATURAL_INVALID,
-                    TickMetrics.FirstPublicDisposition.INVALID, true);
-            return 0;
-        }
-
-        if (invocation.invocationRateLimited()) {
-            rejectOpeningCandidate(source, invocation, port);
-            invocation.recordDecision(Outcome.RATE_LIMITED);
-            publish(source, rawSource, invocation, port,
-                    RATE_LIMIT_NOTICE, false,
-                    null, TickMetrics.FirstPublicSource.LOCAL_BUSY,
-                    TickMetrics.FirstPublicDisposition.BUSY, true);
-            return 0;
-        }
-
-        if (!invocation.hasCurrentEvidenceReservation()) {
-            return refuseForEvidenceUnavailable(captured, rawSource, source, invocation, port);
-        }
-
-        Outcome admission = port.submit(source, text, invocation);
-        if (admission == null) admission = Outcome.UNAVAILABLE;
-        if ((admission == Outcome.ADMITTED && !invocation.admissionWasCommitted(metrics)) ||
-                (admission != Outcome.ADMITTED && !invocation.hasCurrentEvidenceReservation() &&
-                        !invocation.admissionWasCommitted(metrics))) {
-            return refuseForEvidenceUnavailable(captured, rawSource, source, invocation, port);
-        }
-        invocation.recordDecision(admission);
-        if (admission != Outcome.ADMITTED) rejectOpeningCandidate(source, invocation, port);
-        switch (admission) {
-            case ADMITTED -> { return 1; }
-            case COALESCED -> publish(source, rawSource, invocation, port, "I already have that request.", false,
-                    null, TickMetrics.FirstPublicSource.LOCAL_COALESCED,
-                    TickMetrics.FirstPublicDisposition.COALESCED, true);
-            case BUSY -> publish(source, rawSource, invocation, port, "I can't take another request right now.", false,
-                    null, TickMetrics.FirstPublicSource.LOCAL_BUSY,
-                    TickMetrics.FirstPublicDisposition.BUSY, true);
-            case RATE_LIMITED -> publish(source, rawSource, invocation, port,
-                    RATE_LIMIT_NOTICE, false,
-                    null, TickMetrics.FirstPublicSource.LOCAL_BUSY,
-                    TickMetrics.FirstPublicDisposition.BUSY, true);
-            case EXPIRED -> publish(source, rawSource, invocation, port,
-                    "That request was already too old to start. Please send it again.", false,
-                    null, TickMetrics.FirstPublicSource.LOCAL_SAFE_RESPONSE,
-                    TickMetrics.FirstPublicDisposition.FAILED, true);
-            case UNAVAILABLE, UNAVAILABLE_BEFORE_BOOTSTRAP -> publish(source, rawSource, invocation, port,
-                    "I can't serve that request right now.", false, null,
-                    TickMetrics.FirstPublicSource.LOCAL_UNAVAILABLE,
-                    TickMetrics.FirstPublicDisposition.UNAVAILABLE, true);
-            case DENIED -> publish(source, rawSource, invocation, port,
-                    "Worldspeaker: you are not authorized to converse with this character.", false, null,
-                    TickMetrics.FirstPublicSource.LOCAL_DENIED,
-                    TickMetrics.FirstPublicDisposition.DENIED, false);
-            case UNAUTHENTICATED -> publish(source, rawSource, invocation, port,
-                    "Worldspeaker requires a direct command from this authenticated online-mode player.", false, null,
-                    TickMetrics.FirstPublicSource.LOCAL_UNAUTHENTICATED,
-                    TickMetrics.FirstPublicDisposition.UNAUTHENTICATED, false);
-            case INVALID, HELP, FOLLOWUP_ENDED -> publish(source, rawSource, invocation, port, usage(), false, null,
-                    TickMetrics.FirstPublicSource.COMMAND_GUIDANCE,
-                    TickMetrics.FirstPublicDisposition.INVALID, false);
-        }
-        return 0;
+    private static void observeOtherPublication(Port<?> port, SourceFacts viewer,
+                                               FirstReplyScheduler.PublicationResult result) {
+        OfferingConversation controller = port.offeringController();
+        if (controller != null) controller.otherPublication(viewer, result);
     }
 
     private static <S> int refuseForEvidenceUnavailable(Captured captured, S rawSource, SourceFacts source,
@@ -813,6 +877,7 @@ public final class InteractionIngress {
             return 0;
         }
 
+        invalidateOffering(source, port);
         invocation.chargeInvocation();
         invocation.recordDecision(Outcome.BUSY);
         publish(source, rawSource, invocation, port,
@@ -834,13 +899,13 @@ public final class InteractionIngress {
                     "but enters shared character context and is not confidential. Replies target only your current connection. " +
                     "Natural-address and follow-up chat is public. " +
                     "The configured character name is unavailable until valid server configuration is loaded. " +
-                    "Read-only server assessment: /worldspeaker assess offering or /worldspeaker assess reward (main hand).";
+                    "For offerings, address the character and say you have an offering or want to trade; then select a world chest in conversation. Nothing is taken. Read-only reward assessment: /worldspeaker assess reward (main hand).";
         }
         return "Worldspeaker: " + config.characterDisplayName() + " — use /worldspeaker ask <text> " +
                 "(up to 512 UTF-16 units); it is not broadcast as chat, but enters shared character context and is not confidential. " +
                 "Replies target only your current connection. Natural-address and follow-up chat is public." +
                 (serviceActive ? "" : " The conversation service is currently unavailable.") +
-                " Read-only server assessment: /worldspeaker assess offering or /worldspeaker assess reward (main hand).";
+                " For offerings, address the character and say you have an offering or want to trade; then select a world chest in conversation. Nothing is taken. Read-only reward assessment: /worldspeaker assess reward (main hand).";
     }
 
     private static String usage() {
@@ -965,6 +1030,7 @@ public final class InteractionIngress {
         } catch (RuntimeException unknownSubmission) {
             result = FirstReplyScheduler.PublicationResult.UNKNOWN;
         }
+        observeOtherPublication(port, source, result);
         long dispatchedAtNanos = scheduler.monotonicNanos();
         scheduler.complete(invocation.firstReplySlot(), claim, result, FirstReplyScheduler.PublicationKind.DISPOSITION);
         invocation.firstPublicDispatch().recordResult(result, port.metrics(), dispatchedAtNanos,
@@ -995,6 +1061,7 @@ public final class InteractionIngress {
         } catch (RuntimeException unknownSubmission) {
             result = FirstReplyScheduler.PublicationResult.UNKNOWN;
         }
+        observeOtherPublication(delivery.port(), delivery.source(), result);
         long attemptedAtNanos = delivery.invocation().scheduler().monotonicNanos();
         batch.complete(result, attemptedAtNanos, attempted);
         if (result == FirstReplyScheduler.PublicationResult.UNKNOWN ||

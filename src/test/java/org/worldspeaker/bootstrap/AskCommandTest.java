@@ -35,7 +35,7 @@ class AskCommandTest {
         assertEquals("[Worldspeaker] Worldspeaker: The Archivist — use /worldspeaker ask <text> " +
                 "(up to 512 UTF-16 units); it is not broadcast as chat, but enters shared character context and is not confidential. " +
                 "Replies target only your current connection. Natural-address and follow-up chat is public. " +
-                "Read-only server assessment: /worldspeaker assess offering or /worldspeaker assess reward (main hand).", port.playerMessages.get(0));
+                "For offerings, address the character and say you have an offering or want to trade; then select a world chest in conversation. Nothing is taken. Read-only reward assessment: /worldspeaker assess reward (main hand).", port.playerMessages.get(0));
         assertTrue(port.playerMessages.get(0).contains("The Archivist"));
         assertTrue(port.playerMessages.get(0).contains("/worldspeaker ask <text>"));
         assertTrue(port.playerMessages.get(0).contains("not confidential"));
@@ -97,7 +97,7 @@ class AskCommandTest {
                 "Replies target only your current connection. Natural-address and follow-up chat is public. " +
                 "The configured character name is " +
                 "unavailable until valid server configuration is loaded. " +
-                "Read-only server assessment: /worldspeaker assess offering or /worldspeaker assess reward (main hand).", help);
+                "For offerings, address the character and say you have an offering or want to trade; then select a world chest in conversation. Nothing is taken. Read-only reward assessment: /worldspeaker assess reward (main hand).", help);
         assertTrue(help.contains("/worldspeaker ask <text>"));
         assertTrue(help.contains("configured character name is unavailable"));
         assertFalse(help.contains("Archivist"));

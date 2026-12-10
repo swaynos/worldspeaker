@@ -80,6 +80,7 @@ public final class WorldspeakerServer implements ModInitializer {
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(
                 AttentionListener.createEndTickCallback(attentionAccess(), (server, epoch) -> {
             if (!(epoch instanceof ServerServices services) || servicesFor(server) != services) return;
+            services.tickOfferings();
             GameLoopMailbox.BootstrapResult bootstrap = services.mailbox().takeBootstrap();
             if (bootstrap != null) applyBootstrap(server, services, bootstrap);
             SmokeConversation current = services.conversation();
@@ -253,9 +254,20 @@ public final class WorldspeakerServer implements ModInitializer {
             }
 
             @Override
+            public org.worldspeaker.bootstrap.OfferingConversation.Anchor offeringAnchor(Object epoch, Object server,
+                    InteractionIngress.SourceFacts source, String text, long capturedAtNanos) {
+                ServerServices services = currentNaturalServices(epoch);
+                if (services == null || !(server instanceof MinecraftServer currentServer) || !services.ownsServer(currentServer)) return null;
+                var controller = services.offerings(currentServer);
+                var context = org.worldspeaker.economy.MinecraftOfferingAccess.context(services, currentServer, source);
+                return controller == null || context == null ? null : controller.contextual(context, text, capturedAtNanos);
+            }
+
+            @Override
             public void invalidateFollowup(Object epoch, UUID playerId) {
                 ServerServices services = currentNaturalServices(epoch);
                 if (services == null || playerId == null) return;
+                services.invalidateOffering(playerId);
                 SmokeConversation conversation = services.conversation();
                 if (conversation != null) conversation.invalidateFollowup(playerId);
             }
@@ -721,6 +733,16 @@ public final class WorldspeakerServer implements ModInitializer {
         }
 
         @Override
+        public org.worldspeaker.bootstrap.OfferingConversation offeringController() {
+            return serviceActive() ? services.offerings(server) : null;
+        }
+
+        @Override
+        public org.worldspeaker.bootstrap.OfferingConversation.Context offeringContext(InteractionIngress.SourceFacts source) {
+            return serviceActive() ? org.worldspeaker.economy.MinecraftOfferingAccess.context(services, server, source) : null;
+        }
+
+        @Override
         public InteractionIngress.Outcome submit(InteractionIngress.SourceFacts source, String text,
                                                   InteractionIngress.Invocation invocation) {
             if (!serviceActive() || services.conversation() == null) return InteractionIngress.Outcome.UNAVAILABLE;
@@ -739,6 +761,7 @@ public final class WorldspeakerServer implements ModInitializer {
         @Override
         public void invalidateFollowup(InteractionIngress.SourceFacts source) {
             SmokeConversation current = services == null ? null : services.conversation();
+            if (serviceActive() && source != null) services.invalidateOfferingSource(source);
             if (serviceActive() && current != null && source != null) current.invalidateFollowup(source.playerId());
         }
 
@@ -752,6 +775,7 @@ public final class WorldspeakerServer implements ModInitializer {
         @Override
         public void endFollowup(InteractionIngress.SourceFacts source) {
             SmokeConversation current = services == null ? null : services.conversation();
+            if (serviceActive() && source != null) services.invalidateOffering(source.playerId());
             if (serviceActive() && current != null) current.endFollowup(source);
         }
 
@@ -878,6 +902,16 @@ public final class WorldspeakerServer implements ModInitializer {
         }
 
         @Override
+        public org.worldspeaker.bootstrap.OfferingConversation offeringController() {
+            return serviceActive() ? services.offerings(server) : null;
+        }
+
+        @Override
+        public org.worldspeaker.bootstrap.OfferingConversation.Context offeringContext(InteractionIngress.SourceFacts source) {
+            return serviceActive() ? org.worldspeaker.economy.MinecraftOfferingAccess.context(services, server, source) : null;
+        }
+
+        @Override
         public InteractionIngress.Outcome submit(InteractionIngress.SourceFacts source, String text,
                                                    InteractionIngress.Invocation invocation) {
             if (!serviceActive() || services.conversation() == null) return InteractionIngress.Outcome.UNAVAILABLE;
@@ -895,6 +929,7 @@ public final class WorldspeakerServer implements ModInitializer {
         @Override
         public void invalidateFollowup(InteractionIngress.SourceFacts source) {
             SmokeConversation current = services.conversation();
+            if (serviceActive() && source != null) services.invalidateOfferingSource(source);
             if (serviceActive() && current != null && source != null) current.invalidateFollowup(source.playerId());
         }
 

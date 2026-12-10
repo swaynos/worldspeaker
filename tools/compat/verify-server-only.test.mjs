@@ -221,6 +221,29 @@ test('packaged mixin allowlist is limited to reviewed server packet-capture and 
   assertRejected(misplacedAccessor, 'mixin-api-reference', 'org/worldspeaker/probe/UnreviewedMixin.class');
 });
 
+test('offering classes reject even globally reviewed reward hand reads and all inventory/transfer APIs', () => {
+  for (const [method, declaration, expression] of [
+    ['getMainHandItem', 'public net.minecraft.world.item.ItemStack getMainHandItem() { return null; }', 'player.getMainHandItem()'],
+    ['getInventory', 'public Object getInventory() { return null; }', 'player.getInventory()'],
+  ]) {
+    const entry = 'org/worldspeaker/economy/MinecraftOfferingProbe.class';
+    const probe = compileClass({
+      'net/minecraft/world/item/ItemStack.java': 'package net.minecraft.world.item; public class ItemStack {}',
+      'net/minecraft/server/level/ServerPlayer.java': `package net.minecraft.server.level; public class ServerPlayer { ${declaration} }`,
+      'org/worldspeaker/economy/MinecraftOfferingProbe.java': `package org.worldspeaker.economy; public class MinecraftOfferingProbe { public Object read(net.minecraft.server.level.ServerPlayer player) { return ${expression}; } }`,
+    }, entry);
+    const entries = validEntries(); entries.set(entry, probe);
+    assertRejected(entries, 'offering-inventory-or-mutation-reference', method);
+  }
+  const entry = 'org/worldspeaker/economy/MinecraftOfferingMutationProbe.class';
+  const probe = compileClass({
+    'net/minecraft/world/Container.java': 'package net.minecraft.world; public interface Container { Object removeItem(int slot,int count); }',
+    'org/worldspeaker/economy/MinecraftOfferingMutationProbe.java': 'package org.worldspeaker.economy; public class MinecraftOfferingMutationProbe { public Object change(net.minecraft.world.Container container) { return container.removeItem(0,1); } }',
+  }, entry);
+  const entries=validEntries();entries.set(entry,probe);
+  assertRejected(entries,'offering-inventory-or-mutation-reference','removeItem');
+});
+
 test('only the reviewed Fabric END_SERVER_TICK registration is allowed; unbounded server.execute stays rejected', () => {
   const hook = compileClass({
     'net/fabricmc/fabric/api/event/Event.java': 'package net.fabricmc.fabric.api.event; public interface Event<T> { void register(T listener); }',

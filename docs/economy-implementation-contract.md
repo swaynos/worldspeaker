@@ -74,7 +74,9 @@ State snapshots, proposals, catalogues, reports and atomic active.json live in
 an explicit private runtime state root. Content identity excludes timestamps/paths.
 CLI commands: build, inspect, assess, diff, derive (saved response import or
 bounded local provider via explicitly configured URL), activate, restore.
-Expose no economic routes to Minecraft chat. UI binds only loopback and uses
+Expose no catalogue/DE routes to Minecraft chat. The bounded offering-repository
+conversation exposes qualitative read-only conclusions only (see
+[player/server assessment](player-server-assessment.md)). UI binds only loopback and uses
 an explicit operator-private session token plus same-origin mutation validation;
 this is operator transport protection, not a new Discord identity policy.
 

@@ -33,37 +33,48 @@ final class PlayerAssessmentTest {
                     DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64).build());
         }
     }
+    private static String capture(UUID player, String side, ItemStack stack) {
+        return side.equals("offering") ? PlayerAssessmentSnapshot.repository(player, UUID.randomUUID(), 1, List.of(stack))
+                : PlayerAssessmentSnapshot.capture(player, side, stack);
+    }
+    private static String invokeAssessment(String command, String root, String request, long timeout) {
+        return request.contains("selectionId") ? RepositoryAssessmentBridge.invoke(command, root, request, false, timeout).status()
+                : PlayerAssessmentBridge.invoke(command, root, request, timeout);
+    }
+    @Test void heldOfferingApiIsRetired() {
+        assertThrows(IllegalArgumentException.class, () -> PlayerAssessmentSnapshot.capture(PLAYER, "offering", new ItemStack(Items.DIAMOND)));
+    }
     @Test void snapshotsActualIdentityCountAndDoesNotMutate() {
         var held = new ItemStack(Items.DIRT, 64); var before = held.copy();
-        var request = JsonParser.parseString(PlayerAssessmentSnapshot.capture(PLAYER,"offering",held)).getAsJsonObject();
+        var request = JsonParser.parseString(capture(PLAYER,"offering",held)).getAsJsonObject();
         assertEquals(PLAYER.toString(),request.get("playerId").getAsString());
-        assertEquals("64",request.getAsJsonObject("stack").get("count").getAsString());
-        assertEquals("minecraft:dirt",request.getAsJsonObject("stack").get("id").getAsString());
+        assertEquals("64",request.getAsJsonArray("stacks").get(0).getAsJsonObject().get("count").getAsString());
+        assertEquals("minecraft:dirt",request.getAsJsonArray("stacks").get(0).getAsJsonObject().get("id").getAsString());
         assertTrue(ItemStack.matches(before,held));
-        assertFalse(request.getAsJsonObject("stack").has("components"));
+        assertFalse(request.getAsJsonArray("stacks").get(0).getAsJsonObject().has("components"));
     }
     @Test void immutableSnapshotSurvivesHeldItemChange() {
         var held = new ItemStack(Items.DIRT, 64);
-        String captured=PlayerAssessmentSnapshot.capture(PLAYER,"reward",held); held.setCount(1);
+        String captured=capture(PLAYER,"reward",held); held.setCount(1);
         assertEquals("64",JsonParser.parseString(captured).getAsJsonObject().getAsJsonObject("stack").get("count").getAsString());
     }
     @Test void renamedTextNeverCrossesBoundary() {
         var held = new ItemStack(Items.COMMAND_BLOCK); held.set(DataComponents.CUSTOM_NAME,Component.literal("PRIVATE_CANARY /etc/passwd"));
-        String captured=PlayerAssessmentSnapshot.capture(PLAYER,"offering",held);
+        String captured=capture(PLAYER,"offering",held);
         assertTrue(captured.contains("minecraft:command_block")); assertTrue(captured.contains("unsupported"));
         assertFalse(captured.contains("PRIVATE_CANARY")); assertFalse(captured.contains("/etc"));
     }
     @Test void actualContainerContentsAreExtractedAndUnchanged() {
         var child=new ItemStack(Items.COMMAND_BLOCK,2); var box=new ItemStack(Items.SHULKER_BOX);
         box.set(DataComponents.CONTAINER,ItemContainerContents.fromItems(List.of(child)));
-        var before=box.copy(); String json=PlayerAssessmentSnapshot.capture(PLAYER,"reward",box);
+        var before=box.copy(); String json=capture(PLAYER,"reward",box);
         assertTrue(json.contains("minecraft:command_block")); assertTrue(json.contains("contents"));
         assertTrue(ItemStack.matches(before,box)); assertEquals(2,child.getCount());
     }
     @Test void actualBundleContentsAreExtracted() {
         var bundle=new ItemStack(Items.BUNDLE);
         bundle.set(DataComponents.BUNDLE_CONTENTS,new BundleContents(List.of(new net.minecraft.world.item.ItemStackTemplate(Items.COMMAND_BLOCK))));
-        assertTrue(PlayerAssessmentSnapshot.capture(PLAYER,"offering",bundle).contains("minecraft:command_block"));
+        assertTrue(capture(PLAYER,"offering",bundle).contains("minecraft:command_block"));
     }
     @ParameterizedTest @ValueSource(strings={"command_block","chain_command_block","repeating_command_block","command_block_minecart"})
     void everyAdministrativeIdentitySurvivesRenameAndNesting(String id) {
@@ -76,26 +87,26 @@ final class PlayerAssessmentTest {
         var child=new ItemStack(item);child.set(DataComponents.CUSTOM_NAME,Component.literal("innocent dirt"));
         var outer=new ItemStack(Items.SHULKER_BOX);outer.set(DataComponents.CONTAINER,ItemContainerContents.fromItems(List.of(child)));
         for(String side:List.of("offering","reward")) {
-            assertTrue(PlayerAssessmentSnapshot.capture(PLAYER,side,child).contains("minecraft:"+id));
-            assertTrue(PlayerAssessmentSnapshot.capture(PLAYER,side,outer).contains("minecraft:"+id));
+            assertTrue(capture(PLAYER,side,child).contains("minecraft:"+id));
+            assertTrue(capture(PLAYER,side,outer).contains("minecraft:"+id));
         }
     }
     @Test void actualRecursiveNestedContainersAreExtracted() {
         var inner=new ItemStack(Items.SHULKER_BOX);inner.set(DataComponents.CONTAINER,ItemContainerContents.fromItems(List.of(new ItemStack(Items.CHAIN_COMMAND_BLOCK))));
         var outer=new ItemStack(Items.SHULKER_BOX);outer.set(DataComponents.CONTAINER,ItemContainerContents.fromItems(List.of(inner)));
-        assertTrue(PlayerAssessmentSnapshot.capture(PLAYER,"offering",outer).contains("minecraft:chain_command_block"));
+        assertTrue(capture(PLAYER,"offering",outer).contains("minecraft:chain_command_block"));
     }
     @Test void spawnerStateIsConservativelyUnsupported() {
-        assertTrue(PlayerAssessmentSnapshot.capture(PLAYER,"reward",new ItemStack(Items.SPAWNER)).contains("unsupported"));
+        assertTrue(capture(PLAYER,"reward",new ItemStack(Items.SPAWNER)).contains("unsupported"));
     }
     @Test void depthLimitRefusesInsteadOfApprovingPartialTree() {
         var held=new ItemStack(Items.DIRT);
         for(int i=0;i<10;i++){var box=new ItemStack(Items.SHULKER_BOX);box.set(DataComponents.CONTAINER,ItemContainerContents.fromItems(List.of(held)));held=box;}
-        final var deep=held;assertThrows(IllegalArgumentException.class,()->PlayerAssessmentSnapshot.capture(PLAYER,"offering",deep));
+        final var deep=held;assertThrows(IllegalArgumentException.class,()->capture(PLAYER,"offering",deep));
     }
     @Test void emptyAndInvalidSidesRefused() {
         assertThrows(IllegalArgumentException.class,()->PlayerAssessmentSnapshot.capture(PLAYER,"offering",ItemStack.EMPTY));
-        assertThrows(IllegalArgumentException.class,()->PlayerAssessmentSnapshot.capture(PLAYER,"/tmp/private",new ItemStack(Items.DIRT)));
+        assertThrows(IllegalArgumentException.class,()->capture(PLAYER,"/tmp/private",new ItemStack(Items.DIRT)));
     }
     @Test void rejectsMissingOrNonPlayerIdentity() {
         assertFalse(PlayerAssessmentCommand.authorized(null));
@@ -159,8 +170,8 @@ final class PlayerAssessmentTest {
         var root=realNodeRuntime();var command=realOperatorExecutable();
         for(String side:List.of("offering","reward")) {
             var diamond=new ItemStack(Items.DIAMOND);var before=diamond.copy();
-            String request=PlayerAssessmentSnapshot.capture(PLAYER,side,diamond);
-            assertEquals("VALUED",PlayerAssessmentBridge.invoke(command,root.toString(),request,8000));
+            String request=capture(PLAYER,side,diamond);
+            assertEquals("VALUED",invokeAssessment(command,root.toString(),request,8000));
             assertTrue(ItemStack.matches(before,diamond));
         }
     }
@@ -170,9 +181,24 @@ final class PlayerAssessmentTest {
         var child=new ItemStack(Items.COMMAND_BLOCK);child.set(DataComponents.CUSTOM_NAME,Component.literal("Ordinary gift"));
         box.set(DataComponents.CONTAINER,ItemContainerContents.fromItems(List.of(child)));var before=box.copy();
         for(String side:List.of("offering","reward"))
-            assertEquals("PROHIBITED",PlayerAssessmentBridge.invoke(command,root.toString(),PlayerAssessmentSnapshot.capture(PLAYER,side,box),8000));
+            assertEquals("PROHIBITED",invokeAssessment(command,root.toString(),capture(PLAYER,side,box),8000));
         assertTrue(ItemStack.matches(before,box));
-        assertEquals("UNRESOLVED",PlayerAssessmentBridge.invoke(command,root.toString(),PlayerAssessmentSnapshot.capture(PLAYER,"reward",new ItemStack(Items.SPAWNER)),8000));
+        assertEquals("UNRESOLVED",invokeAssessment(command,root.toString(),capture(PLAYER,"reward",new ItemStack(Items.SPAWNER)),8000));
+    }
+    @Test void repositoryMultiSlotRealCliReceiptAndPublicationCheckRefuseChangedAuthority() throws Exception {
+        var root=realNodeRuntime();var command=realOperatorExecutable();
+        var request=PlayerAssessmentSnapshot.repository(PLAYER,UUID.randomUUID(),7,List.of(new ItemStack(Items.DIAMOND),new ItemStack(Items.DIRT,64)));
+        var result=RepositoryAssessmentBridge.invoke(command,root.toString(),request,false,8000);
+        assertEquals("VALUED",result.status());assertTrue(result.context().matches("[a-f0-9]{64}"));
+        String check="{\"schemaVersion\":2,\"context\":\""+result.context()+"\"}";
+        assertEquals("VALUED",RepositoryAssessmentBridge.invoke(command,root.toString(),check,true,8000).status());
+        Files.delete(root.resolve("state/active.json"));
+        assertEquals("UNAVAILABLE",RepositoryAssessmentBridge.invoke(command,root.toString(),check,true,8000).status());
+    }
+    @Test void repositorySubprocessFailuresAndMalformedReceiptsStayPrivateAndBounded() throws Exception {
+        for(String body:List.of("cat >/dev/null; echo PRIVATE_CANARY; exit 0", "cat >/dev/null; echo PRIVATE_CANARY >&2; exit 2", "cat >/dev/null; sleep 2"))
+            assertEquals("UNAVAILABLE",RepositoryAssessmentBridge.invoke(script(body),temp.toString(),"{}",false,200).status());
+        assertEquals("UNAVAILABLE",RepositoryAssessmentBridge.decode("{\"status\":\"UNAVAILABLE\",\"status\":\"VALUED\",\"context\":\""+"a".repeat(64)+"\"}").status());
     }
     @Test void actualNodeChildLifetimeIsBoundedAndProcessIsReaped() throws Exception {
         var process=new ProcessBuilder("node","-p","process.execPath").start();assertTrue(process.waitFor(3,java.util.concurrent.TimeUnit.SECONDS));

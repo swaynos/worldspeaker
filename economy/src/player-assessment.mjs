@@ -1,6 +1,6 @@
 // The live assessor is injected by the operator. Never import its CLI entrypoint here.
 const ADMIN = new Set(['command_block', 'chain_command_block', 'repeating_command_block', 'command_block_minecart'].map(id => `minecraft:${id}`));
-const SIDES = new Set(['offering', 'reward']);
+const SIDES = new Set(['reward']); // Offering sources must use the world-repository boundary.
 function keys(value, allowed, required = allowed) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
       Object.keys(value).some(key => !allowed.includes(key)) ||

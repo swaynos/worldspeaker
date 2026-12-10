@@ -911,7 +911,12 @@ test('corrupt latest catalogue surfaces an integrity error instead of 404', asyn
 
 // Production player assessment boundary: live active identity, not fixture pricing.
 const { assessPlayer: assessPlayerWith, validatePlayerRequest, runPlayerAssessment: runPlayerAssessmentWith } = await import('../src/player-assessment.mjs');
-const assessPlayer = (root, request) => assessPlayerWith(root, request, assessWorkspace);
+const { assessRepository, runRepositoryAssessment } = await import('../src/repository-assessment.mjs');
+const repositoryRequest = request => { const { schemaVersion, stack, ...rest } = request; return { ...rest, schemaVersion: 2,
+  selectionId: '00000000-0000-4000-8000-000000000099', revision: '1', stacks: [stack] }; };
+const assessPlayer = async (root, request) => request.side === 'offering'
+  ? (await assessRepository(root, repositoryRequest(request), assessWorkspace)).status
+  : assessPlayerWith(root, request, assessWorkspace);
 const runPlayerAssessment = (root, input, output) => runPlayerAssessmentWith(root, input, output, assessWorkspace);
 const playerRequest = (side = 'offering', stack = { id: IDs.dirt, count: '64' }) => ({
   schemaVersion: 1, playerId: '00000000-0000-4000-8000-000000000001', side, stack,
@@ -996,8 +1001,8 @@ test('player operator CLI refuses client path or hash switches', async () => {
 });
 
 function runRealPlayerCli(root, request) {
-  return spawnSync(process.execPath, [operatorCli, 'player-assess', '--root', root], {
-    input: typeof request === 'string' ? request : JSON.stringify(request),
+  return spawnSync(process.execPath, [operatorCli, request.side === 'offering' ? 'repository-assess' : 'player-assess', '--root', root], {
+    input: typeof request === 'string' ? request : JSON.stringify(request.side === 'offering' ? repositoryRequest(request) : request),
     encoding: 'utf8', timeout: 8000, maxBuffer: 65536,
   });
 }
@@ -1005,7 +1010,10 @@ function assertRealPlayerCli(result, token) {
   assert.ifError(result.error);
   assert.equal(result.status, 0, `real CLI exited ${result.status}: ${result.stderr}`);
   assert.equal(result.signal, null);
-  assert.equal(result.stdout, token + '\n');
+  if (result.stdout.startsWith('{')) {
+    const receipt = JSON.parse(result.stdout); assert.deepEqual(Object.keys(receipt).sort(), ['context','status']);
+    assert.equal(receipt.status, token); assert.match(receipt.context, /^[a-f0-9]{64}$|^$/u);
+  } else assert.equal(result.stdout, token + '\n');
   assert.equal(result.stderr, '', 'valid real CLI must not warn about unsettled top-level await or expose internals');
 }
 test('REAL player CLI entrypoint exits zero after closed piped stdin for both ordinary sides', async t => {

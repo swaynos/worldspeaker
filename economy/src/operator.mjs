@@ -1529,6 +1529,12 @@ export async function runCli(argv = process.argv.slice(2)) {
     const root = options.root;
     if (!root) throw new OperatorError('--root is required');
     switch (command) {
+      case 'repository-assess':
+      case 'repository-check': {
+        if (Object.keys(options).some(key => key !== 'root')) throw new OperatorError('Unsupported repository assessment option');
+        const { runRepositoryAssessment } = await import('./repository-assessment.mjs');
+        return await runRepositoryAssessment(root, command === 'repository-check', process.stdin, process.stdout, assessWorkspace);
+      }
       case 'player-assess': {
         if (Object.keys(options).some(key => key !== 'root')) throw new OperatorError('Unsupported player assessment option');
         const { runPlayerAssessment } = await import('./player-assessment.mjs');

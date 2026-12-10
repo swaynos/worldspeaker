@@ -57,6 +57,10 @@ public final class PlayerAssessmentCommand {
         if (!authorized(facts) || !(facts.player() instanceof ServerPlayer player)) return 0;
         var server = source.getServer();
         if (server == null || !server.isSameThread()) return 0;
+        if (side.equals("offering")) {
+            player.sendSystemMessage(Component.literal("To make an offering, address the character in chat and ask to offer or trade. Choose a chest in the world, not an item you carry. Nothing will be taken."));
+            return 0;
+        }
         String request;
         try { request = PlayerAssessmentSnapshot.capture(player.getUUID(), side, player.getMainHandItem()); }
         catch (RuntimeException invalid) {

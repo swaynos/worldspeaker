@@ -87,6 +87,15 @@ public final class NaturalAddressListener {
             names.addAll(config.characterAliases());
             NaturalAddressParser.Result result = NaturalAddressParser.parse(originalText, names);
             if (result.disposition() == NaturalAddressParser.Disposition.AMBIENT) {
+                OfferingConversation.Anchor offering = access.offeringAnchor(epoch, server, source, originalText, capturedAtNanos);
+                if (offering != null && access.isCurrentEpoch(epoch)) {
+                    InteractionIngress.Port<ServerPlayer> offeringIngress = access.ingress(epoch, server);
+                    if (offeringIngress != null) {
+                        InteractionIngress.execute(callbackCapture.asFollowup(offering.conversationId(), offering.replyToMessageId()),
+                                sender, originalText, InteractionIngress.Route.ASK, originalText, offeringIngress);
+                        return;
+                    }
+                }
                 if (NaturalAddressParser.isContinuationPhrase(originalText) && access.isCurrentEpoch(epoch)) {
                     InteractionIngress.Port<ServerPlayer> followupIngress = access.ingress(epoch, server);
                     if (followupIngress != null && access.isCurrentEpoch(epoch)) {
@@ -183,6 +192,9 @@ public final class NaturalAddressListener {
                                                      long capturedAtNanos, long beforeIngressNanos) {
             return null;
         }
+
+        default OfferingConversation.Anchor offeringAnchor(Object epoch, Object server,
+                InteractionIngress.SourceFacts source, String text, long capturedAtNanos) { return null; }
 
         /** Closes only this authenticated UUID's local recognition/candidates. */
         default void invalidateFollowup(Object epoch, UUID playerId) {}

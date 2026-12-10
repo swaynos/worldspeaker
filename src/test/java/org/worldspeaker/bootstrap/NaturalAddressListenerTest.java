@@ -2,6 +2,8 @@ package org.worldspeaker.bootstrap;
 
 import com.mojang.brigadier.CommandDispatcher;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.worldspeaker.compat.CompanionConfig;
 import org.worldspeaker.compat.ConfiguredBinding;
 import org.worldspeaker.compat.InteractionPolicy;
@@ -21,6 +23,8 @@ import net.minecraft.server.level.ServerPlayer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -470,6 +474,69 @@ class NaturalAddressListenerTest {
         callback(access).onChatMessage(null, null, null);
     }
 
+    @Test
+    void productionCallbackAndIngressRunCompleteConfiguredOfferingDialogueWithRealNodeAssessmentWithoutModelOrInventory(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        TestAccess access = new TestAccess(config(List.of("Keeper")));
+        var offering = new org.worldspeaker.economy.OfferingFixture(access.sourceFacts);
+        offering.useRealOperator(temp.resolve("public-catalogue"));
+        access.port.offering = offering;
+        for (String turn : List.of("Keeper, I have an offering", "the chest I'm looking at", "yes")) {
+            access.signedMessageContent = turn;
+            callback(access).onChatMessage(null, null, null);
+        }
+        assertTrue(access.port.submissions.isEmpty(), "no model tools or hidden command executions");
+        assertNotNull(offering.request);
+        assertEquals(3, access.port.playerMessages.size());
+        assertTrue(access.port.playerMessages.get(0).contains("Archivist"));
+        assertTrue(access.port.playerMessages.get(0).contains("Where is your offering"));
+        assertTrue(access.port.playerMessages.get(1).contains("all its contents"));
+        offering.controller.tick(); offering.controller.tick();
+        assertTrue(access.port.playerMessages.getLast().contains("only an assessment"));
+        assertEquals(1, offering.repo.slots.get(offering.repo.p).getFirst().getCount());
+    }
+
+    @Test
+    void thirdPartyChatClosesPendingOfferingWithoutRoutingIt() {
+        TestAccess access = new TestAccess(config(List.of()));
+        var offering = new org.worldspeaker.economy.OfferingFixture(access.sourceFacts);access.port.offering = offering;
+        access.signedMessageContent="Archivist, I have an offering";callback(access).onChatMessage(null,null,null);
+        access.roster.add(new NaturalAddressListener.PlayerIdentity(OTHER_ID,"Steve"));
+        access.signedMessageContent="Steve, the chest I'm looking at";callback(access).onChatMessage(null,null,null);
+        access.signedMessageContent="the chest I'm looking at";callback(access).onChatMessage(null,null,null);
+        assertEquals(1,access.port.playerMessages.size());assertTrue(access.port.submissions.isEmpty());assertEquals(0,offering.repo.reads);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"malformed", "invocation-limit", "work-limit", "invalid-command", "help", "end"})
+    void rejectedOrSupersedingTurnCancelsOldConsentBeforeAnyDeferredErrorIsPublished(String reason) {
+        TestAccess access = new TestAccess(config(List.of()));
+        var offering = new org.worldspeaker.economy.OfferingFixture(access.sourceFacts);access.port.offering=offering;
+        for(String turn:List.of("Archivist, I have an offering", "the chest I'm looking at")) {
+            access.signedMessageContent=turn;callback(access).onChatMessage(null,null,null);
+        }
+        assertEquals(2,access.port.playerMessages.size());assertTrue(access.port.playerMessages.getLast().contains("all its contents"));
+        if(reason.endsWith("limit")) {
+            access.port.rateLimiter=new InvocationRateLimiter();
+            if(reason.equals("invocation-limit"))
+                for(int i=0;i<InvocationRateLimiter.INVOCATION_BURST;i++)access.port.rateLimiter.chargeInvocation(SENDER_ID,access.clock.get());
+            else for(int i=0;i<InvocationRateLimiter.PLAYER_WORK_BURST;i++)access.port.rateLimiter.commitNewWork(SENDER_ID,access.clock.get());
+        }
+        if(List.of("invalid-command","help","end").contains(reason)) {
+            InteractionIngress.Route route=reason.equals("help")?InteractionIngress.Route.HELP:reason.equals("end")?InteractionIngress.Route.END:InteractionIngress.Route.INVALID;
+            InteractionIngress.execute(InteractionIngress.Captured.capture(access.clock::get,InteractionIngress.Origin.COMMAND),null,
+                    "worldspeaker "+reason,route,null,access.port);
+        } else {
+            access.signedMessageContent=reason.equals("malformed")?"Archivist, \u202e?":reason.equals("work-limit")?"Archivist, yes":"Archivist, what is rain?";
+            callback(access).onChatMessage(null,null,null);
+        }
+        // Do not drain error notices: cancellation must occur at rejection, not only when its notice is seen.
+        access.port.rateLimiter=null;
+        access.signedMessageContent="yes";callback(access).onChatMessage(null,null,null);
+        assertNull(offering.request,reason);assertTrue(access.port.submissions.isEmpty(),reason);
+        assertEquals(2,access.port.playerMessages.size(),reason);
+    }
+
     private static CompanionConfig config(List<String> aliases) {
         try {
             return new CompanionConfig(URI.create("ws://127.0.0.1:1"), new byte[32], BINDING,
@@ -607,8 +674,14 @@ class NaturalAddressListenerTest {
                     ? followupWindow.anchor(followupContext(), capturedAtNanos, beforeIngressNanos) : null;
         }
 
+        @Override public OfferingConversation.Anchor offeringAnchor(Object candidate, Object currentServer,
+                InteractionIngress.SourceFacts source, String text, long capturedAtNanos) {
+            return port.offering == null ? null : port.offering.controller.contextual(port.offering.context,text,capturedAtNanos);
+        }
+
         @Override public void invalidateFollowup(Object candidate, UUID playerId) {
             calls.add("invalidate");
+            if (port.offering != null) port.offering.controller.invalidate(playerId);
             followupWindow.invalidate(playerId);
         }
 
@@ -682,6 +755,7 @@ class NaturalAddressListenerTest {
         private final FirstReplyScheduler scheduler;
         private InteractionIngress.SourceFacts facts = facts(SENDER_ID, "Sender");
         private InvocationRateLimiter rateLimiter;
+        private org.worldspeaker.economy.OfferingFixture offering;
 
         private TestIngressPort(CompanionConfig config, AtomicLong clock) {
             this.config = config;
@@ -697,6 +771,8 @@ class NaturalAddressListenerTest {
         @Override public InvocationRateLimiter rateLimiter() { return rateLimiter; }
         @Override public boolean serviceActive() { return config != null; }
         @Override public long monotonicNanos() { return clock.get(); }
+        @Override public OfferingConversation offeringController() { return offering == null ? null : offering.controller; }
+        @Override public OfferingConversation.Context offeringContext(InteractionIngress.SourceFacts source) { return offering == null ? null : offering.context; }
         @Override public InteractionIngress.Outcome submit(InteractionIngress.SourceFacts source, String text,
                                                              InteractionIngress.Invocation invocation) {
             submissions.add(new Submission(source, text, invocation));

@@ -54,6 +54,24 @@ const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..'
 // Every member includes its exact owner and descriptor. There is deliberately
 // no intermediary/Yarn fallback and no package-wide Minecraft permission.
 const ALLOWED_API_CLASSES = new Set([
+  // Exact reviewed 26.3 read-only world-repository surface, not inventory/transfer APIs.
+  'net/minecraft/world/CompoundContainer',
+  'net/minecraft/world/Container',
+  'net/minecraft/world/RandomizableContainer',
+  'net/minecraft/world/entity/player/Player',
+  'net/minecraft/world/level/LevelAccessor',
+  'net/minecraft/world/level/block/Block',
+  'net/minecraft/world/level/block/ChestBlock',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity',
+  'net/minecraft/world/level/block/entity/BlockEntity',
+  'net/minecraft/world/level/block/state/BlockState',
+  'net/minecraft/world/level/block/state/properties/ChestType',
+  'net/minecraft/world/level/block/state/properties/EnumProperty',
+  'net/minecraft/world/level/block/state/properties/Property',
+  'net/minecraft/world/phys/BlockHitResult',
+  'net/minecraft/world/phys/HitResult',
+  'net/minecraft/world/phys/HitResult$Type',
+
   // Reviewed 26.3 held-item read/typed container snapshot surface; no inventory writes.
   'net/minecraft/core/DefaultedRegistry',
   'net/minecraft/world/item/Items',
@@ -168,6 +186,51 @@ const ALLOWED_API_CLASSES = new Set([
   'net/minecraft/world/level/border/WorldBorder',
 ]);
 const ALLOWED_API_MEMBERS = new Set([
+  // Exact reviewed 26.3 read-only world-repository surface, not inventory/transfer APIs.
+  'net/fabricmc/loader/api/FabricLoader#getAllMods()Ljava/util/Collection;',
+  'net/fabricmc/loader/api/ModContainer#getContainingMod()Ljava/util/Optional;',
+  'net/fabricmc/loader/api/metadata/ModMetadata#getId()Ljava/lang/String;',
+  'net/minecraft/core/BlockPos#<init>(III)V',
+  'net/minecraft/core/registries/BuiltInRegistries#BLOCKLnet/minecraft/core/DefaultedRegistry;',
+  'net/minecraft/server/level/ServerLevel#getBlockEntity(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/entity/BlockEntity;',
+  'net/minecraft/server/level/ServerLevel#getBlockState(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;',
+  'net/minecraft/server/level/ServerLevel#isLoaded(Lnet/minecraft/core/BlockPos;)Z',
+  'net/minecraft/server/level/ServerLevel#mayInteract(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/core/BlockPos;)Z',
+  'net/minecraft/server/level/ServerPlayer#blockInteractionRange()D',
+  'net/minecraft/server/level/ServerPlayer#canInteractWithLevel()Z',
+  'net/minecraft/server/level/ServerPlayer#getEyePosition()Lnet/minecraft/world/phys/Vec3;',
+  'net/minecraft/server/level/ServerPlayer#getViewVector(F)Lnet/minecraft/world/phys/Vec3;',
+  'net/minecraft/server/level/ServerPlayer#isWithinBlockInteractionRange(Lnet/minecraft/core/BlockPos;D)Z',
+  'net/minecraft/server/level/ServerPlayer#mayInteract(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;)Z',
+  'net/minecraft/server/level/ServerPlayer#pick(DFZ)Lnet/minecraft/world/phys/HitResult;',
+  'net/minecraft/world/CompoundContainer#contains(Lnet/minecraft/world/Container;)Z',
+  'net/minecraft/world/Container#getItem(I)Lnet/minecraft/world/item/ItemStack;',
+  'net/minecraft/world/RandomizableContainer#getLootTable()Lnet/minecraft/resources/ResourceKey;',
+  'net/minecraft/world/item/ItemStack#copy()Lnet/minecraft/world/item/ItemStack;',
+  'net/minecraft/world/item/ItemStack#hashStackList(Ljava/util/List;)I',
+  'net/minecraft/world/item/ItemStack#matches(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z',
+  'net/minecraft/world/level/block/ChestBlock#TYPELnet/minecraft/world/level/block/state/properties/EnumProperty;',
+  'net/minecraft/world/level/block/ChestBlock#getConnectedBlockPos(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/core/BlockPos;',
+  'net/minecraft/world/level/block/ChestBlock#getContainer(Lnet/minecraft/world/level/block/ChestBlock;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Z)Lnet/minecraft/world/Container;',
+  'net/minecraft/world/level/block/ChestBlock#isChestBlockedAt(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;)Z',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#getContainerSize()I',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#isLocked()Z',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#stillValid(Lnet/minecraft/world/entity/player/Player;)Z',
+  'net/minecraft/world/level/block/entity/BlockEntity#getLevel()Lnet/minecraft/world/level/Level;',
+  'net/minecraft/world/level/block/entity/BlockEntity#isRemoved()Z',
+  'net/minecraft/world/level/block/state/BlockState#getBlock()Lnet/minecraft/world/level/block/Block;',
+  'net/minecraft/world/level/block/state/BlockState#getValue(Lnet/minecraft/world/level/block/state/properties/Property;)Ljava/lang/Comparable;',
+  'net/minecraft/world/level/block/state/properties/ChestType#SINGLELnet/minecraft/world/level/block/state/properties/ChestType;',
+  'net/minecraft/world/level/border/WorldBorder#isWithinBounds(Lnet/minecraft/core/BlockPos;)Z',
+  'net/minecraft/world/phys/BlockHitResult#getBlockPos()Lnet/minecraft/core/BlockPos;',
+  'net/minecraft/world/phys/HitResult#getType()Lnet/minecraft/world/phys/HitResult$Type;',
+  'net/minecraft/world/phys/HitResult$Type#BLOCKLnet/minecraft/world/phys/HitResult$Type;',
+  'net/minecraft/world/phys/Vec3#add(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;',
+  'net/minecraft/world/phys/Vec3#scale(D)Lnet/minecraft/world/phys/Vec3;',
+  'net/minecraft/world/phys/Vec3#xD',
+  'net/minecraft/world/phys/Vec3#yD',
+  'net/minecraft/world/phys/Vec3#zD',
+
   // Exact read-only player snapshot, detached item creation, server scheduling and targeted output.
   'net/minecraft/server/level/ServerPlayer#getMainHandItem()Lnet/minecraft/world/item/ItemStack;',
   'net/minecraft/server/level/ServerPlayer#sendSystemMessage(Lnet/minecraft/network/chat/Component;)V',
@@ -729,6 +792,9 @@ function inspectMetadata(entries) {
 function inspectApiReferences(refs) {
   for (const ref of refs.members) {
     if (!isGameApi(ref.owner)) continue;
+    if (isOfferingEntry(ref.entry) && (/^(?:getMainHandItem|getOffhandItem|getInventory|getEnderChestInventory|getCarried|containerMenu|inventoryMenu|canOpen|unpackLootTable|removeItem|removeItemNoUpdate|setItem|setCount|shrink|grow|clearContent|startOpen|stopOpen|openMenu|setChanged|setBlock)$/.test(ref.name) || /\/Inventory$|PlayerEnderChestContainer$/.test(ref.owner))) {
+      reject('offering-inventory-or-mutation-reference', `entry=${ref.entry}; reference=${ref.owner}#${ref.name}${ref.descriptor}`);
+    }
     const forbidden = classifyForbidden(ref.owner, ref.name);
     const symbol = `${ref.owner}#${ref.name}${ref.descriptor}`;
     if (forbidden) reject(forbidden, `entry=${ref.entry}; reference=${symbol}`);
@@ -862,6 +928,10 @@ function inspectNativeMixinAnnotations(parsed, entry) {
       stableJson(actual) !== stableJson(expected)) {
     reject('mixin-native-target-invalid', `entry=${entry}; expected reviewed native targets and injection arguments`);
   }
+}
+
+function isOfferingEntry(entry) {
+  return /^org\/worldspeaker\/(?:bootstrap\/OfferingConversation(?:\$[^/]*)?|economy\/(?:MinecraftOffering[^/]*|WorldOfferingRepository(?:\$[^/]*)?|RepositoryAccessPolicy))\.class$/.test(entry);
 }
 
 function isAllowedClass(name) {

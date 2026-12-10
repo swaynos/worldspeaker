@@ -40,6 +40,7 @@ public final class ServerServices {
     private volatile CompatibilityGate gate;
     private volatile BoundCompanionClient companion;
     private volatile SmokeConversation conversation;
+    private org.worldspeaker.bootstrap.OfferingConversation offerings;
 
     public ServerServices(Path configPath, Object serverIdentity) {
         this(configPath, serverIdentity, new InvocationRateLimiter(), ignored -> {},
@@ -105,6 +106,22 @@ public final class ServerServices {
     public CompatibilityGate gate() { return gate; }
     public BoundCompanionClient companion() { return companion; }
     public SmokeConversation conversation() { return conversation; }
+    /** Lazy, server-thread-only owner. No worker can construct sessions or inspect the world. */
+    public synchronized org.worldspeaker.bootstrap.OfferingConversation offerings(net.minecraft.server.MinecraftServer server) {
+        if (!active.get() || !ownsServer(server)) return null;
+        if (offerings == null) offerings = new org.worldspeaker.bootstrap.OfferingConversation(
+                new org.worldspeaker.economy.MinecraftOfferingAccess(this, server));
+        return offerings;
+    }
+    public synchronized void invalidateOffering(java.util.UUID playerId) { if (offerings != null) offerings.invalidate(playerId); }
+    public synchronized org.worldspeaker.bootstrap.OfferingConversation existingOfferings(net.minecraft.server.MinecraftServer server) {
+        return active.get() && ownsServer(server) && WorldspeakerServer.isActiveServiceOwner(this) ? offerings : null;
+    }
+    public synchronized void invalidateOfferingSource(org.worldspeaker.bootstrap.InteractionIngress.SourceFacts source) {
+        if (offerings != null) offerings.invalidateSource(source);
+    }
+    public synchronized void tickOfferings() { if (offerings != null) offerings.tick(); }
+
 
     public synchronized boolean setInitialGate(CompatibilityGate gate) {
         if (!active.get()) return false;
@@ -133,6 +150,7 @@ public final class ServerServices {
     }
 
     public synchronized void clearLiveReferences() {
+        if (offerings != null) { offerings.close(); offerings = null; }
         conversation = null;
         companion = null;
     }

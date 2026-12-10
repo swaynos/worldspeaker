@@ -13,7 +13,7 @@ public final class PlayerAssessmentSnapshot {
     private PlayerAssessmentSnapshot() {}
 
     public static String capture(UUID player, String side, ItemStack held) {
-        if (player == null || !(side.equals("offering") || side.equals("reward")) || held.isEmpty())
+        if (player == null || !side.equals("reward") || held.isEmpty())
             throw new IllegalArgumentException("unsupported assessment");
         JsonObject request = new JsonObject();
         request.addProperty("schemaVersion", 1);
@@ -22,6 +22,26 @@ public final class PlayerAssessmentSnapshot {
         request.add("stack", stack(held, 0, new int[]{0}));
         String json = request.toString();
         if (json.length() > 32768) throw new IllegalArgumentException("assessment limit");
+        return json;
+    }
+
+    /** Only the world resolver supplies these copied slots; this API never accepts a Player or inventory. */
+    public static String repository(UUID player, UUID selection, long revision, java.util.List<ItemStack> slots) {
+        if (player == null || selection == null || revision < 1 || slots == null || slots.size() > 54)
+            throw new IllegalArgumentException("unsupported repository");
+        JsonObject request = new JsonObject();
+        request.addProperty("schemaVersion", 2);
+        request.addProperty("playerId", player.toString());
+        request.addProperty("side", "offering");
+        request.addProperty("selectionId", selection.toString());
+        request.addProperty("revision", Long.toString(revision));
+        JsonArray stacks = new JsonArray();
+        int[] nodes = {0};
+        for (ItemStack slot : slots) if (!slot.isEmpty()) stacks.add(stack(slot, 0, nodes));
+        request.add("stacks", stacks);
+        String json = request.toString();
+        if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 32768)
+            throw new IllegalArgumentException("assessment limit");
         return json;
     }
 

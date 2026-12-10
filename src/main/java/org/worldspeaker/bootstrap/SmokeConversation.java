@@ -121,7 +121,7 @@ public final class SmokeConversation implements AutoCloseable {
                              TickMetrics metrics, long serviceGeneration, Object serviceEpoch, String serverEpochId,
                              Consumer<String> attentionDiagnostic) {
         this(server, config, gate, companion, mailbox, metrics, serviceGeneration, serviceEpoch, serverEpochId,
-                attentionDiagnostic, FirstReplyScheduler.system(), new MinecraftGamePort(server));
+                attentionDiagnostic, FirstReplyScheduler.system(), new MinecraftGamePort(server, serviceEpoch));
     }
 
     public SmokeConversation(MinecraftServer server, CompanionConfig config, CompatibilityGate gate,
@@ -129,7 +129,7 @@ public final class SmokeConversation implements AutoCloseable {
                              TickMetrics metrics, long serviceGeneration, Object serviceEpoch, String serverEpochId,
                              Consumer<String> attentionDiagnostic, FirstReplyScheduler firstReplyScheduler) {
         this(server, config, gate, companion, mailbox, metrics, serviceGeneration, serviceEpoch, serverEpochId,
-                attentionDiagnostic, firstReplyScheduler, new MinecraftGamePort(server));
+                attentionDiagnostic, firstReplyScheduler, new MinecraftGamePort(server, serviceEpoch));
     }
 
     /** Injects only the game-object boundary; lifecycle, ingress, scheduler, mailbox, and policy remain production code. */
@@ -626,6 +626,7 @@ public final class SmokeConversation implements AutoCloseable {
 
     public void onPlayerContextChanged(UUID playerId) {
         ThreadBoundary.assertServerThread();
+        if (serviceEpoch instanceof org.worldspeaker.ServerServices services) services.invalidateOffering(playerId);
         followupWindow.invalidate(playerId);
         if (freshnessPipeline == null || playerId == null || !freshness.isScoped(playerId)) return;
         ServerPlayer player = server == null ? null : server.getPlayerList().getPlayer(playerId);
@@ -723,6 +724,7 @@ public final class SmokeConversation implements AutoCloseable {
         if (context.mode() == TrustedLifecycleContext.Mode.CALLBACK) {
             for (ConversationFreshnessPipeline.LifecycleChange change : context.changes()) {
                 followupWindow.invalidate(change.playerId());
+                if (serviceEpoch instanceof org.worldspeaker.ServerServices services) services.invalidateOffering(change.playerId());
                 if (context.cause() == TrustedLifecycleContext.Cause.DISCONNECT) {
                     followupWindow.invalidateConnection(change.departedConnection());
                 }
@@ -1469,7 +1471,7 @@ public final class SmokeConversation implements AutoCloseable {
             FirstReplyScheduler.Claim claim = firstReplyScheduler.claimAcknowledgement(request.invocation.firstReplySlot());
             if (claim != FirstReplyScheduler.Claim.CLAIMED_FIRST) return;
             request.acknowledgementAttempted = true;
-            FirstReplyScheduler.PublicationResult result = gamePort.submitRendered(player, dispatchedText);
+            FirstReplyScheduler.PublicationResult result = submitOtherRendered(player, dispatchedText);
             long resultAtNanos = firstReplyScheduler.monotonicNanos();
             firstReplyScheduler.complete(request.invocation.firstReplySlot(), claim, result,
                     FirstReplyScheduler.PublicationKind.ACKNOWLEDGEMENT);
@@ -1578,7 +1580,7 @@ public final class SmokeConversation implements AutoCloseable {
             PlayerView currentView = current == null ? null : gamePort.inspect(current);
             if (current != player || currentView == null || !request.dimension.equals(currentView.worldId())) return;
             if (isExpired(request, firstReplyScheduler.monotonicNanos())) return;
-            publication[0] = gamePort.submitRendered(current, rendered);
+            publication[0] = submitOtherRendered(current, rendered);
             dispatchedAt[0] = firstReplyScheduler.monotonicNanos();
         });
         if (!gateAccepted || publication[0] == null) {
@@ -1895,6 +1897,19 @@ public final class SmokeConversation implements AutoCloseable {
         return submitRendered(request, player, rendered, source, disposition);
     }
 
+    /** One observer for every companion/ACK/progress/error/retirement publication, including deferred ones.
+     * The actual destination is captured before submission; a replaced viewer/connection is not its recipient. */
+    private FirstReplyScheduler.PublicationResult submitOtherRendered(Object player, String renderedLine) {
+        OfferingConversation controller = gamePort.offeringController();
+        InteractionIngress.SourceFacts viewer = controller == null ? null : gamePort.sourceFacts(player);
+        FirstReplyScheduler.PublicationResult result;
+        try { result = gamePort.submitRendered(player, renderedLine); }
+        catch (RuntimeException unknown) { result = FirstReplyScheduler.PublicationResult.UNKNOWN; }
+        if (result == null) result = FirstReplyScheduler.PublicationResult.UNKNOWN;
+        if (controller != null) controller.otherPublication(viewer, result);
+        return result;
+    }
+
     private FirstReplyScheduler.PublicationResult submitRendered(Request request, Object player,
                                                                    String renderedLine, FirstPublicSource source,
                                                                    FirstPublicDisposition disposition) {
@@ -1911,7 +1926,7 @@ public final class SmokeConversation implements AutoCloseable {
         if (claim != FirstReplyScheduler.Claim.CLAIMED_FIRST && claim != FirstReplyScheduler.Claim.LATE_TERMINAL) {
             return FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT;
         }
-        FirstReplyScheduler.PublicationResult result = gamePort.submitRendered(player, renderedLine);
+        FirstReplyScheduler.PublicationResult result = submitOtherRendered(player, renderedLine);
         long resultAtNanos = firstReplyScheduler.monotonicNanos();
         if (claim == FirstReplyScheduler.Claim.CLAIMED_FIRST) {
             firstReplyScheduler.complete(request.invocation.firstReplySlot(), claim, result,
@@ -1997,6 +2012,7 @@ public final class SmokeConversation implements AutoCloseable {
         ServerPlayer departed = connection.player;
         UUID playerId = departed.getUUID();
         followupWindow.invalidateConnection(connection);
+        if (serviceEpoch instanceof org.worldspeaker.ServerServices services && connection != null && connection.player != null) services.invalidateOffering(connection.player.getUUID());
         if (stopped) return;
         String dimension = departed.level() == null ? null :
                 departed.level().dimension().identifier().toString();
@@ -2359,14 +2375,14 @@ public final class SmokeConversation implements AutoCloseable {
                     return audience[0] != null;
                 },
                 () -> rendered.isEmpty() ? FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT
-                        : gamePort.submitRendered(audience[0], rendered),
+                        : submitOtherRendered(audience[0], rendered),
                 noticeId -> {
                     if (request.unavailableTerminalId != null || noticeId.equals(request.invocation.firstReplySlot().publicationId())) {
                         return FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT;
                     }
                     request.unavailableTerminalId = noticeId;
                     return rendered.isEmpty() ? FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT
-                            : gamePort.submitRendered(audience[0], rendered);
+                            : submitOtherRendered(audience[0], rendered);
                 });
 
         FirstReplyScheduler.PublicationResult result = dispatch.publicationResult();
@@ -2471,6 +2487,7 @@ public final class SmokeConversation implements AutoCloseable {
         Object currentPlayer(UUID playerId);
         boolean onlineMode();
         FirstReplyScheduler.PublicationResult submitRendered(Object player, String renderedLine);
+        default OfferingConversation offeringController() { return null; }
 
         /** Exact ServerWorld identity retained with an admitted request; null means unavailable. */
         default Object worldIdentity(Object player) { return null; }
@@ -2499,8 +2516,13 @@ public final class SmokeConversation implements AutoCloseable {
     private static final class MinecraftGamePort implements GamePort {
         private final MinecraftServer server;
 
-        private MinecraftGamePort(MinecraftServer server) {
+        private final org.worldspeaker.ServerServices owner;
+        private MinecraftGamePort(MinecraftServer server, Object serviceEpoch) {
             this.server = server;
+            this.owner = serviceEpoch instanceof org.worldspeaker.ServerServices services ? services : null;
+        }
+        @Override public OfferingConversation offeringController() {
+            return owner == null ? null : owner.existingOfferings(server);
         }
 
         @Override
