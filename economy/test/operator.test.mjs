@@ -908,3 +908,164 @@ test('corrupt latest catalogue surfaces an integrity error instead of 404', asyn
     (error) => error.status === 400 && /integrity/u.test(error.message),
   );
 });
+
+// Production player assessment boundary: live active identity, not fixture pricing.
+const { assessPlayer: assessPlayerWith, validatePlayerRequest, runPlayerAssessment: runPlayerAssessmentWith } = await import('../src/player-assessment.mjs');
+const assessPlayer = (root, request) => assessPlayerWith(root, request, assessWorkspace);
+const runPlayerAssessment = (root, input, output) => runPlayerAssessmentWith(root, input, output, assessWorkspace);
+const playerRequest = (side = 'offering', stack = { id: IDs.dirt, count: '64' }) => ({
+  schemaVersion: 1, playerId: '00000000-0000-4000-8000-000000000001', side, stack,
+});
+async function activatePlayerRuntime(t) {
+  const runtime = await makeRuntime(t);
+  const built = await buildWorkspace(runtime.root);
+  await activateWorkspace(runtime.root, built.hash);
+  return runtime;
+}
+for (const side of ['offering', 'reward']) {
+  for (const id of ['command_block', 'chain_command_block', 'repeating_command_block', 'command_block_minecart']) {
+    for (const nested of [false, true]) {
+      test(`player assessment refuses ${side} ${id} ${nested ? 'nested' : 'renamed'}`, async t => {
+        const { root } = await activatePlayerRuntime(t);
+        const forbidden = { id: `minecraft:${id}`, count: '1', components: { unsupported: true } };
+        const stack = nested ? { id: 'minecraft:shulker_box', count: '1', components: { unsupported: true }, contents: [forbidden] } : forbidden;
+        assert.equal(await assessPlayer(root, playerRequest(side, stack)), 'PROHIBITED');
+      });
+    }
+  }
+}
+test('player ordinary allowed controls on both sides and read-only snapshots', async t => {
+  const { root } = await activatePlayerRuntime(t);
+  for (const side of ['offering', 'reward']) {
+    const request = playerRequest(side); const before = structuredClone(request);
+    assert.equal(await assessPlayer(root, request), 'VALUED'); assert.deepEqual(request, before);
+  }
+});
+test('player owner-authored preference marker changes only after rebuild and activation', async t => {
+  const { root } = await activatePlayerRuntime(t);
+  assert.equal(await assessPlayer(root, playerRequest()), 'VALUED');
+  await saveOwnerRule(root, { id: IDs.dirt, quantity: '64', value: '1/16', influence: 'none' });
+  await assert.rejects(assessPlayer(root, playerRequest()));
+  const built = await buildWorkspace(root); await activateWorkspace(root, built.hash);
+  assert.equal(await assessPlayer(root, playerRequest()), 'OWNER_RULE');
+});
+test('player unknown and unsupported variants have no approval', async t => {
+  const { root } = await activatePlayerRuntime(t);
+  for (const stack of [{ id: 'demo:unknown', count: '1' }, { id: IDs.dirt, count: '64', components: { unsupported: true } },
+    { id: IDs.spawner, count: '1', components: { unsupported: true } }]) {
+    assert.equal(await assessPlayer(root, playerRequest('reward', stack)), 'UNRESOLVED');
+  }
+});
+test('player stale snapshot is rejected instead of assessed', async t => {
+  const { root } = await activatePlayerRuntime(t);
+  await writeSnapshot(root, { omit: [IDs.removed] });
+  await assert.rejects(assessPlayer(root, playerRequest()));
+});
+test('player corrupted catalogue identity is rejected', async t => {
+  const { root } = await activatePlayerRuntime(t);
+  const file=path.join(root,'state','active.json');const active=JSON.parse(await readFile(file,'utf8'));
+  active.catalogue.entries[0].value='999'; await writeJson(file,active);
+  await assert.rejects(assessPlayer(root,playerRequest()));
+});
+test('player uses current policy for newly prohibited ordinary items', async t => {
+  const { root } = await activatePlayerRuntime(t);
+  const file=path.join(root,'config','exchange','policy.json');const policy=JSON.parse(await readFile(file,'utf8'));
+  policy.prohibitions.push({id:'new-owner-prohibition',targets:{items:[IDs.dirt]},deny:['accept_as_offering','grant_as_reward'],reason:'PRIVATE_POLICY_CANARY'});
+  await writeJson(file,policy);
+  assert.equal(await assessPlayer(root,playerRequest()),'PROHIBITED');
+  assert.equal(await assessPlayer(root,playerRequest('reward')),'PROHIBITED');
+});
+test('player schema refuses paths modes overrides extra fields and malformed counts', () => {
+  for (const changed of [ { root: '/private' }, { hash: 'a'.repeat(64) }, { mode: 'fixture' }, { playerId: 'player' }, { side:'grant' }, {schemaVersion:2} ])
+    assert.throws(()=>validatePlayerRequest({...playerRequest(),...changed}));
+  for (const count of ['0','-1','1/2','1000000',1])
+    assert.throws(()=>validatePlayerRequest(playerRequest('offering',{id:IDs.dirt,count})));
+  assert.throws(()=>validatePlayerRequest(playerRequest('offering',{id:IDs.dirt,count:'1',contents:Array(129).fill({id:IDs.dirt,count:'1'})})));
+  assert.throws(()=>validatePlayerRequest(playerRequest('offering',{id:IDs.dirt,count:'1',components:{name:'PRIVATE_CANARY'}})));
+});
+test('player stream errors and oversized input yield only bounded unavailable token', async () => {
+  const { Readable } = await import('node:stream');
+  for(const text of ['not JSON', 'x'.repeat(32769), JSON.stringify({...playerRequest(),root:'/private'})]) {
+    let out='';await runPlayerAssessment('/private/DO_NOT_DISCLOSE',Readable.from([text]),{write:value=>{out+=value;}});
+    assert.equal(out,'UNAVAILABLE\n');
+  }
+});
+test('player operator CLI refuses client path or hash switches', async () => {
+  const result=spawnSync(process.execPath,[operatorCli,'player-assess','--root','/private/DO_NOT_DISCLOSE','--hash','a'.repeat(64)],{input:'{}',encoding:'utf8',timeout:3000});
+  assert.equal(result.status,1);assert.equal(result.stdout,'');assert.ok(!result.stderr.includes('/private'));
+});
+
+function runRealPlayerCli(root, request) {
+  return spawnSync(process.execPath, [operatorCli, 'player-assess', '--root', root], {
+    input: typeof request === 'string' ? request : JSON.stringify(request),
+    encoding: 'utf8', timeout: 8000, maxBuffer: 65536,
+  });
+}
+function assertRealPlayerCli(result, token) {
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, `real CLI exited ${result.status}: ${result.stderr}`);
+  assert.equal(result.signal, null);
+  assert.equal(result.stdout, token + '\n');
+  assert.equal(result.stderr, '', 'valid real CLI must not warn about unsettled top-level await or expose internals');
+}
+test('REAL player CLI entrypoint exits zero after closed piped stdin for both ordinary sides', async t => {
+  const { root } = await activatePlayerRuntime(t);
+  for (const side of ['offering', 'reward'])
+    assertRealPlayerCli(runRealPlayerCli(root, playerRequest(side, {id:IDs.diamond,count:'1'})), 'VALUED');
+});
+test('REAL player CLI refuses all administrative identities renamed and typed-nested on both sides', async t => {
+  const { root } = await activatePlayerRuntime(t);
+  for (const side of ['offering','reward']) for (const id of ['command_block','chain_command_block','repeating_command_block','command_block_minecart']) {
+    const forbidden={id:'minecraft:'+id,count:'1',components:{unsupported:true}};
+    for(const stack of [forbidden,{id:'minecraft:shulker_box',count:'1',components:{unsupported:true},contents:[forbidden]}])
+      assertRealPlayerCli(runRealPlayerCli(root,playerRequest(side,stack)),'PROHIBITED');
+  }
+});
+test('REAL player CLI closed-stdin errors and stale identity remain bounded unavailable without disclosure', async t => {
+  const { root } = await activatePlayerRuntime(t);
+  assertRealPlayerCli(runRealPlayerCli(root, '{'), 'UNAVAILABLE');
+  assertRealPlayerCli(runRealPlayerCli(root, 'x'.repeat(32769)), 'UNAVAILABLE');
+  assertRealPlayerCli(runRealPlayerCli(root, playerRequest('reward',{id:IDs.spawner,count:'1',components:{unsupported:true}})), 'UNRESOLVED');
+  await writeSnapshot(root,{omit:[IDs.removed]});
+  assertRealPlayerCli(runRealPlayerCli(root,playerRequest('offering',{id:IDs.diamond,count:'1'})), 'UNAVAILABLE');
+});
+
+test('REAL player CLI built-but-never-activated refuses latest while private operator draft fallback remains available', async t => {
+  const {root}=await makeRuntime(t);await buildWorkspace(root);
+  const hypothetical={offering:[{id:IDs.diamond,count:'1'}],reward:[]};
+  assert.equal((await assessWorkspace(root,hypothetical)).offering.outcome,'valued');
+  for(const side of ['offering','reward'])
+    assertRealPlayerCli(runRealPlayerCli(root,playerRequest(side,{id:IDs.diamond,count:'1'})),'UNAVAILABLE');
+  assertRealPlayerCli(runRealPlayerCli(root,{...playerRequest(),requireActive:false}),'UNAVAILABLE');
+});
+test('REAL player CLI removal of active record cannot silently authorize compatible latest', async t => {
+  const {root}=await activatePlayerRuntime(t);
+  assertRealPlayerCli(runRealPlayerCli(root,playerRequest('offering',{id:IDs.diamond,count:'1'})),'VALUED');
+  await unlink(path.join(root,'state','active.json'));
+  await assert.rejects(assessWorkspace(root,{offering:[{id:IDs.diamond,count:'1'}],reward:[]},{requireActive:true}));
+  assertRealPlayerCli(runRealPlayerCli(root,playerRequest('offering',{id:IDs.diamond,count:'1'})),'UNAVAILABLE');
+});
+test('REAL player CLI valid explicit active catalogue ignores unusable unactivated latest pointer', async t => {
+  const {root}=await activatePlayerRuntime(t);
+  await writeJson(path.join(root,'state','latest.json'),{schemaVersion:1,hash:'0'.repeat(64)});
+  for(const side of ['offering','reward'])
+    assertRealPlayerCli(runRealPlayerCli(root,playerRequest(side,{id:IDs.diamond,count:'1'})),'VALUED');
+});
+test('REAL player CLI stale active never adopts a newly built compatible unactivated latest', async t => {
+  const {root}=await activatePlayerRuntime(t);
+  await writeSnapshot(root,{omit:[IDs.removed]});await buildWorkspace(root);
+  assertRealPlayerCli(runRealPlayerCli(root,playerRequest('offering',{id:IDs.diamond,count:'1'})),'UNAVAILABLE');
+});
+test('REAL player CLI active metadata and live engine source cannot bypass one another', async t => {
+  const {root}=await activatePlayerRuntime(t);
+  const activeFile=path.join(root,'state','active.json');
+  const active=JSON.parse(await readFile(activeFile,'utf8'));active.engineSourceHash='0'.repeat(64);await writeJson(activeFile,active);
+  // Envelope is current but explicit activation claims a different engine: must reject.
+  assertRealPlayerCli(runRealPlayerCli(root,playerRequest('offering',{id:IDs.diamond,count:'1'})),'UNAVAILABLE');
+  const envelopeFile=path.join(root,'state','catalogues',active.hash+'.json');
+  const envelope=JSON.parse(await readFile(envelopeFile,'utf8'));envelope.engineSourceHash='0'.repeat(64);await writeJson(envelopeFile,envelope);
+  // Matching stale metadata is still not the current engine source.
+  assertRealPlayerCli(runRealPlayerCli(root,playerRequest('reward',{id:IDs.diamond,count:'1'})),'UNAVAILABLE');
+  await assert.rejects(assessWorkspace(root,{offering:[],reward:[]},{requireActive:true,mode:'fixture'}));
+  await assert.rejects(assessWorkspace(root,{offering:[],reward:[]},{requireActive:true,hash:active.hash}));
+});

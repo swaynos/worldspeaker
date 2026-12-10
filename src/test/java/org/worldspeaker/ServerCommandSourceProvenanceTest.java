@@ -55,6 +55,10 @@ class ServerCommandSourceProvenanceTest {
 
         assertEquals(0, dispatcher.execute("execute as target run worldspeaker ask private-sentinel", original));
         dispatcher.execute("fork worldspeaker ask private-sentinel", original);
+        assertEquals(0, dispatcher.execute("worldspeaker assess offering", original));
+        assertEquals(0, dispatcher.execute("worldspeaker assess reward", original));
+        assertEquals(0, dispatcher.execute("execute as target run worldspeaker assess offering", original));
+        dispatcher.execute("fork worldspeaker assess reward", original);
 
         assertTrue(originalOutput.messages.isEmpty(),
                 "commands without packet-owned receipt evidence must fail closed before resolving or publishing a source");

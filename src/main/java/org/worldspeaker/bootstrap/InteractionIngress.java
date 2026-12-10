@@ -833,12 +833,14 @@ public final class InteractionIngress {
             return "Worldspeaker: use /worldspeaker ask <text> (up to 512 UTF-16 units); this is not broadcast as chat, " +
                     "but enters shared character context and is not confidential. Replies target only your current connection. " +
                     "Natural-address and follow-up chat is public. " +
-                    "The configured character name is unavailable until valid server configuration is loaded.";
+                    "The configured character name is unavailable until valid server configuration is loaded. " +
+                    "Read-only server assessment: /worldspeaker assess offering or /worldspeaker assess reward (main hand).";
         }
         return "Worldspeaker: " + config.characterDisplayName() + " — use /worldspeaker ask <text> " +
                 "(up to 512 UTF-16 units); it is not broadcast as chat, but enters shared character context and is not confidential. " +
                 "Replies target only your current connection. Natural-address and follow-up chat is public." +
-                (serviceActive ? "" : " The conversation service is currently unavailable.");
+                (serviceActive ? "" : " The conversation service is currently unavailable.") +
+                " Read-only server assessment: /worldspeaker assess offering or /worldspeaker assess reward (main hand).";
     }
 
     private static String usage() {

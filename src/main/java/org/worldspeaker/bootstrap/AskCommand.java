@@ -14,6 +14,7 @@ public final class AskCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         register(dispatcher, WorldspeakerServer.commandAccess());
+        org.worldspeaker.economy.PlayerAssessmentCommand.register(dispatcher);
     }
 
     static <S> void register(CommandDispatcher<S> dispatcher, Access<S> access) {

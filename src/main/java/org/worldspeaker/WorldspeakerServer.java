@@ -101,7 +101,10 @@ public final class WorldspeakerServer implements ModInitializer {
             }
         }));
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(
-                ignored -> BOOTSTRAP_METRICS.settleFirstReplyDeadlines(System.nanoTime()));
+                server -> {
+                    BOOTSTRAP_METRICS.settleFirstReplyDeadlines(System.nanoTime());
+                    org.worldspeaker.economy.PlayerAssessmentCommand.tick(server);
+                });
         ServerLifecycleEvents.SERVER_STOPPING.register(WorldspeakerServer::stopServices);
         ServerLifecycleEvents.SERVER_STOPPING.register(EconomyStartup::stop);
     }
@@ -436,6 +439,10 @@ public final class WorldspeakerServer implements ModInitializer {
     private static void stopServices(net.minecraft.server.MinecraftServer server) {
         ServerServices services = servicesFor(server);
         if (services != null) stopServices(services);
+    }
+
+    public static InteractionIngress.SourceFacts assessmentSource(CommandSourceStack source, String input) {
+        return resolveCommandSource(source, input);
     }
 
     /** Resolve a player only when the retained original output still identifies the effective entity as issuer. */

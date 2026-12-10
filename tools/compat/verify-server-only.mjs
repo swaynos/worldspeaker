@@ -54,6 +54,15 @@ const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..'
 // Every member includes its exact owner and descriptor. There is deliberately
 // no intermediary/Yarn fallback and no package-wide Minecraft permission.
 const ALLOWED_API_CLASSES = new Set([
+  // Reviewed 26.3 held-item read/typed container snapshot surface; no inventory writes.
+  'net/minecraft/core/DefaultedRegistry',
+  'net/minecraft/world/item/Items',
+  'net/minecraft/core/component/DataComponentType',
+  'net/minecraft/core/component/DataComponents',
+  'net/minecraft/world/item/component/ItemContainerContents',
+  'net/minecraft/world/item/ItemStackTemplate',
+  'net/minecraft/world/item/component/BundleContents',
+
   'com/mojang/brigadier/Command',
   'com/mojang/brigadier/CommandDispatcher',
   'com/mojang/brigadier/arguments/ArgumentType',
@@ -159,6 +168,22 @@ const ALLOWED_API_CLASSES = new Set([
   'net/minecraft/world/level/border/WorldBorder',
 ]);
 const ALLOWED_API_MEMBERS = new Set([
+  // Exact read-only player snapshot, detached item creation, server scheduling and targeted output.
+  'net/minecraft/server/level/ServerPlayer#getMainHandItem()Lnet/minecraft/world/item/ItemStack;',
+  'net/minecraft/server/level/ServerPlayer#sendSystemMessage(Lnet/minecraft/network/chat/Component;)V',
+  'net/minecraft/core/registries/BuiltInRegistries#ITEMLnet/minecraft/core/DefaultedRegistry;',
+  'net/minecraft/core/DefaultedRegistry#getKey(Ljava/lang/Object;)Lnet/minecraft/resources/Identifier;',
+  'net/minecraft/world/item/Items#SPAWNERLnet/minecraft/world/item/Item;',
+  'net/minecraft/world/item/ItemStack#is(Ljava/lang/Object;)Z',
+  'net/minecraft/core/component/DataComponents#BLOCK_ENTITY_DATALnet/minecraft/core/component/DataComponentType;',
+  'net/minecraft/world/item/ItemStack#has(Lnet/minecraft/core/component/DataComponentType;)Z',
+  'net/minecraft/core/component/DataComponents#CONTAINERLnet/minecraft/core/component/DataComponentType;',
+  'net/minecraft/core/component/DataComponents#BUNDLE_CONTENTSLnet/minecraft/core/component/DataComponentType;',
+  'net/minecraft/world/item/ItemStack#get(Lnet/minecraft/core/component/DataComponentType;)Ljava/lang/Object;',
+  'net/minecraft/world/item/component/ItemContainerContents#nonEmptyItems()Ljava/lang/Iterable;',
+  'net/minecraft/world/item/ItemStackTemplate#create()Lnet/minecraft/world/item/ItemStack;',
+  'net/minecraft/world/item/component/BundleContents#items()Ljava/util/List;',
+
   'com/mojang/brigadier/CommandDispatcher#register(Lcom/mojang/brigadier/builder/LiteralArgumentBuilder;)Lcom/mojang/brigadier/tree/LiteralCommandNode;',
   'com/mojang/brigadier/arguments/StringArgumentType#getString(Lcom/mojang/brigadier/context/CommandContext;Ljava/lang/String;)Ljava/lang/String;',
   'com/mojang/brigadier/arguments/StringArgumentType#greedyString()Lcom/mojang/brigadier/arguments/StringArgumentType;',

@@ -425,15 +425,23 @@ async function readActive(roots) {
   return record;
 }
 
-async function resolveCatalogue(roots, { hash, fixture = false } = {}) {
+async function resolveCatalogue(roots, { hash, fixture = false, requireActive = false } = {}) {
+  if (requireActive && (hash !== undefined || fixture)) {
+    throw new OperatorError('Active-only assessment cannot select a draft or fixture');
+  }
   if (hash) return readCatalogueEnvelope(roots, hash, { fixture });
   if (!fixture) {
     const active = await readActive(roots);
     if (active) {
       const envelope = await readCatalogueEnvelope(roots, active.hash);
       if (envelope.snapshotHash !== active.snapshotHash) throw new OperatorError('Active catalogue metadata is inconsistent');
+      if (requireActive && (envelope.engineSourceHash !== active.engineSourceHash ||
+          canonical(envelope.inputBundle) !== canonical(active.inputBundle))) {
+        throw new OperatorError('Active catalogue source metadata is inconsistent');
+      }
       return envelope;
     }
+    if (requireActive) throw new OperatorError('No catalogue has been activated', 404);
   }
   const latestPath = fixture ? 'state/fixtures/latest.json' : 'state/latest.json';
   let latest;
@@ -807,7 +815,10 @@ async function assertLiveAssessmentCompatibility(roots, envelope) {
   return config.exchangePolicy;
 }
 
-export async function assessWorkspace(root, request, { hash, mode = 'live', chapter = 'baseline' } = {}) {
+export async function assessWorkspace(root, request, { hash, mode = 'live', chapter = 'baseline', requireActive = false } = {}) {
+  if (requireActive && (mode !== 'live' || hash !== undefined)) {
+    throw new OperatorError('Active-only assessment requires the live active catalogue');
+  }
   const roots = await prepareRuntimeRoot(root);
   let envelope;
   let policy;
@@ -818,7 +829,7 @@ export async function assessWorkspace(root, request, { hash, mode = 'live', chap
       : await buildAndStore(roots, input, snapshotCompatibilityHash(input.snapshot), { fixture: true, chapter });
     policy = input.policy;
   } else {
-    envelope = await resolveCatalogue(roots, { hash });
+    envelope = await resolveCatalogue(roots, { hash, requireActive });
     policy = await assertLiveAssessmentCompatibility(roots, envelope);
   }
   assertObject(request, 'assessment request');
@@ -1518,6 +1529,11 @@ export async function runCli(argv = process.argv.slice(2)) {
     const root = options.root;
     if (!root) throw new OperatorError('--root is required');
     switch (command) {
+      case 'player-assess': {
+        if (Object.keys(options).some(key => key !== 'root')) throw new OperatorError('Unsupported player assessment option');
+        const { runPlayerAssessment } = await import('./player-assessment.mjs');
+        return await runPlayerAssessment(root, process.stdin, process.stdout, assessWorkspace);
+      }
       case 'build':
         return print(await buildWorkspace(root, { proposalId: options.proposal }));
       case 'inspect':
