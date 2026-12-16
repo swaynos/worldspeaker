@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "deploymentId": "mc263-fabric-r01",
-  "manifestRevision": "mc263-port-01",
+  "manifestRevision": "mc263-native-01",
   "mod": {
     "id": "worldspeaker",
     "version": "0.1.0-dev.1"
@@ -31,7 +31,7 @@
     "minecraftClientSha1": "e877b6a07acd633fb3bb475002175cec036e7b87",
     "temurinJdkSha256": "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0",
     "gradleDistributionSha256": "21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607",
-    "openclawNpmIntegrity": "sha512-fWOIOOyddIBqeuPz82DBCdY5kNl1yD51qebAHnxlTN7SmVoH5/WSIudR/N1zDhcIIksgJXe6ZgGy5ngSRxZOrQ=="
+    "openclawNpmIntegrity": "sha512-kiLslVY0s4TYONEdWJUfab2sIbHmOQA3QaQNRrQT+lT0EfAXD+SoiZ4w+G6GOInBFd4/VEeQaKAkqmiYypyI7A=="
   },
   "buildDependencies": {
     "gradle": "9.8.2",
@@ -41,7 +41,7 @@
   },
   "openclaw": {
     "package": "openclaw",
-    "version": "2026.10.8",
+    "version": "2026.12.4",
     "node": "24.22.1",
     "nodeRange": ">=24.22.1 <25 || >=26.12.1",
     "npm": "11.19.1",
@@ -67,7 +67,11 @@
     "peerExpiryMs": 10000,
     "maxWaitingOutboundFrames": 16,
     "maxBoundConnections": 1,
-    "reconnectDelaysMs": [1000, 2000, 4000]
+    "reconnectDelaysMs": [
+      1000,
+      2000,
+      4000
+    ]
   },
   "optionalIntegrations": {
     "permissionPlugin": null,

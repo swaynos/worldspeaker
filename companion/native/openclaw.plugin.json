@@ -1,0 +1,77 @@
+{
+  "id": "worldspeaker",
+  "channels": [
+    "worldspeaker"
+  ],
+  "contracts": {
+    "tools": [
+      "worldspeaker_identity"
+    ],
+    "commands": [
+      "wsadmin"
+    ]
+  },
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "administration": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "channel",
+          "account",
+          "endpoint",
+          "identity"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "minLength": 1
+          },
+          "account": {
+            "type": "string",
+            "minLength": 1
+          },
+          "endpoint": {
+            "type": "string",
+            "minLength": 1
+          },
+          "identity": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "channelConfigs": {
+    "worldspeaker": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "configFile": {
+            "type": "string"
+          },
+          "characterCard": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$"
+          },
+          "tlsListenAddress": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "configFile",
+          "characterCard"
+        ]
+      }
+    }
+  }
+}

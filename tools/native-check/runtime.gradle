@@ -1,0 +1,10 @@
+allprojects {
+    afterEvaluate {
+        tasks.register("fixtureRuntime") {
+            dependsOn normalizeMinecraftCompileInput
+            doLast {
+                file(project.property("fixtureClasspath")).text = "test-support:" + configurations.runtimeClasspath.asPath
+            }
+        }
+    }
+}

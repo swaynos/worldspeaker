@@ -1,6 +1,7 @@
 package org.worldspeaker.bootstrap;
 
 import org.worldspeaker.economy.WorldOfferingRepository;
+import org.worldspeaker.economy.ExchangeJournal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,27 @@ public final class OfferingConversation implements AutoCloseable {
                     context == null || !context.matches("[a-f0-9]{64}|")) throw new IllegalArgumentException("invalid receipt");
         }
     }
+    /** Server-thread selection retained only for a separate, explicit exchange turn. */
+    public static final class AssessedOffering {
+        private final Context context;
+        private final WorldOfferingRepository.Snapshot selection;
+        private final long revision;
+        private final String catalogue;
+        private AssessedOffering(Context context, WorldOfferingRepository.Snapshot selection, long revision, String catalogue) {
+            this.context=context; this.selection=selection; this.revision=revision; this.catalogue=catalogue;
+        }
+        public boolean current(Access access, String verifiedCatalogue) {
+            return catalogue.equals(verifiedCatalogue) && context.same(access.current(context.source.playerId())) &&
+                    selection.matches(access.repository(context));
+        }
+        /** Construct immutable journal input. This does not authorize or execute an exchange. */
+        public ExchangeJournal.Terms terms(UUID transaction, long expiresAt, String payment, String reward) {
+            UUID player=context.source.playerId();
+            return new ExchangeJournal.Terms(transaction,player,selection.id(),revision,expiresAt,
+                    context.source.worldId(),context.characterId(),selection.repositoryKey(),selection.assessmentHash(player,revision),
+                    catalogue,payment,reward);
+        }
+    }
     public interface Access {
         long now();
         Context current(UUID playerId);
@@ -38,6 +60,8 @@ public final class OfferingConversation implements AutoCloseable {
         /** Bounded asynchronous worker; completion is delivered on this controller's server tick. */
         boolean assess(String request, Consumer<Assessment> completion);
         boolean verify(String context, Consumer<Assessment> completion);
+        /** Read-only handoff after successful publication. Never constitutes consent to exchange. */
+        default void assessed(AssessedOffering offering) {}
         void tick();
         void close();
     }
@@ -164,7 +188,11 @@ public final class OfferingConversation implements AutoCloseable {
                     if (!selected.selection.matches(access.repository(context)) || !verified.status().equals("VALUED") || !verified.context().equals(result.context())) {
                         changed(selected, publisher); return;
                     }
-                    finish(selected, result.status(), publisher);
+                    if (finish(selected, result.status(), publisher) &&
+                            (result.status().equals("VALUED") || result.status().equals("OWNER_RULE")) &&
+                            context.same(access.current(player)) && selected.selection.matches(access.repository(context))) {
+                        access.assessed(new AssessedOffering(context, selected.selection, revision, result.context()));
+                    }
                 })) finish(selected, "UNAVAILABLE", publisher);
             });
             if (!queued) finish(selected, "UNAVAILABLE", publisher);
@@ -190,9 +218,9 @@ public final class OfferingConversation implements AutoCloseable {
         s.selection = null;
         ask(s, Phase.AWAITING_REPOSITORY, "That offering changed or is no longer available. Please choose the repository again. Nothing was taken.", publisher);
     }
-    private void finish(Session s, String status, Publisher publisher) {
+    private boolean finish(Session s, String status, Publisher publisher) {
         invalidate(s.context.source.playerId());
-        publisher.send(switch (status) {
+        return publisher.send(switch (status) {
             case "VALUED", "OWNER_RULE" -> "I can consider these contents as an offering. This is only an assessment; nothing was taken or promised in return.";
             case "PROHIBITED" -> "I can't accept those contents as an offering. Nothing was taken.";
             case "UNRESOLVED" -> "I can't judge all those contents, so I haven't approved the offering. Nothing was taken.";

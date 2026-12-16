@@ -78,7 +78,7 @@ export async function loadStartupConfig(configFile: string): Promise<StartupConf
     throw new StartupConfigError('persona-publication-unqualified', personaInactiveProblem());
   }
 
-  const credentialFile = canonicalReference(bundle.credentialFile, 'credentialFile');
+  const credentialFile = canonicalReference(bundle.credentialFile === "peer.key" ? resolve(reference,"../peer.key") : bundle.credentialFile, 'credentialFile');
   const credentialBytes = await readPrivateFile(credentialFile, MAX_STARTUP_CREDENTIAL_BYTES, 'credentialFile');
   const bearerSecret = decodeUtf8(credentialBytes, 'credentialContent', 'credentialContent');
   if (!BASE64URL.test(bearerSecret)) throw invalid('credentialContent', 'credentialContent');
@@ -147,7 +147,7 @@ function parseBundle(source: string): ParsedBundle {
       if (error instanceof AbilityPolicyError) throw new StartupConfigError('invalid-schema', error.problem);
       throw invalid('abilityPolicy', 'boundedAbilityPolicy');
     }
-    const credentialFile = canonicalReference(string(bundle.credentialFile, 'credentialFile', 'canonicalLocalReference'), 'credentialFile');
+    const credentialFile = bundle.credentialFile === "peer.key" && String(server.endpoint).startsWith("wss://") ? "peer.key" : canonicalReference(string(bundle.credentialFile, 'credentialFile', 'canonicalLocalReference'), 'credentialFile');
     const personaFile = Object.hasOwn(bundle, 'personaFile')
       ? canonicalReference(string(bundle.personaFile, 'personaFile', 'canonicalLocalReference'), 'personaFile')
       : undefined;
@@ -382,4 +382,10 @@ function deepFreeze<T>(value: T): T {
     for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
   }
   return value;
+}
+
+export async function listenerIdentity(configFile: string, host: string) {
+  const cert = await readPrivateFile(resolve(configFile, '../server.pem'), 16384, 'configFile');
+  const key = await readPrivateFile(resolve(configFile, '../server.key'), 16384, 'credentialFile');
+  return {host, cert, key};
 }

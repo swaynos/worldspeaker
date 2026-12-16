@@ -192,7 +192,8 @@ public record StartupConfig(
             try { abilityPolicy = AbilityPolicy.parse(bundle.get("abilityPolicy"), binding.characterId()); }
             catch (RuntimeException invalid) { throw classifyAbilityPolicyFailure(bundle.get("abilityPolicy")); }
 
-            Path credentialFile = canonicalPath(string(bundle.get("credentialFile"), PrivateConfigurationProblem.Field.CREDENTIAL_FILE,
+            Path credentialFile = "wss".equals(endpoint.getScheme()) && "peer.key".equals(bundle.get("credentialFile").getAsString())
+                    ? configFile.resolveSibling("peer.key") : canonicalPath(string(bundle.get("credentialFile"), PrivateConfigurationProblem.Field.CREDENTIAL_FILE,
                     PrivateConfigurationProblem.Expected.CANONICAL_LOCAL_REFERENCE), PrivateConfigurationProblem.Field.CREDENTIAL_FILE);
             byte[] credentialBytes = readPrivateFile(credentialFile, MAX_CREDENTIAL_BYTES, true,
                     PrivateConfigurationProblem.Field.CREDENTIAL_FILE,

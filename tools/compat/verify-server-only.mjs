@@ -113,6 +113,8 @@ const ALLOWED_API_CLASSES = new Set([
   'net/fabricmc/fabric/api/networking/v1/ServerPlayConnectionEvents',
   'net/fabricmc/fabric/api/networking/v1/PacketSender',
   'net/fabricmc/loader/api/FabricLoader',
+  'net/fabricmc/loader/api/metadata/ModOrigin',
+  'net/fabricmc/loader/api/metadata/ModOrigin$Kind',
   'net/fabricmc/loader/api/ModContainer',
   'net/fabricmc/loader/api/Version',
   'net/fabricmc/loader/api/metadata/ModMetadata',
@@ -188,6 +190,14 @@ const ALLOWED_API_CLASSES = new Set([
 const ALLOWED_API_MEMBERS = new Set([
   // Exact reviewed 26.3 read-only world-repository surface, not inventory/transfer APIs.
   'net/fabricmc/loader/api/FabricLoader#getAllMods()Ljava/util/Collection;',
+  // Fabric Loader 0.20.1: read-only provenance for reviewed voice integration.
+  'net/fabricmc/loader/api/ModContainer#getOrigin()Lnet/fabricmc/loader/api/metadata/ModOrigin;',
+  'net/fabricmc/loader/api/metadata/ModOrigin#getKind()Lnet/fabricmc/loader/api/metadata/ModOrigin$Kind;',
+  'net/fabricmc/loader/api/metadata/ModOrigin#getPaths()Ljava/util/List;',
+  'net/fabricmc/loader/api/metadata/ModOrigin#getParentModId()Ljava/lang/String;',
+  'net/fabricmc/loader/api/metadata/ModOrigin#getParentSubLocation()Ljava/lang/String;',
+  'net/fabricmc/loader/api/metadata/ModOrigin$Kind#PATHLnet/fabricmc/loader/api/metadata/ModOrigin$Kind;',
+  'net/fabricmc/loader/api/metadata/ModOrigin$Kind#NESTEDLnet/fabricmc/loader/api/metadata/ModOrigin$Kind;',
   'net/fabricmc/loader/api/ModContainer#getContainingMod()Ljava/util/Optional;',
   'net/fabricmc/loader/api/metadata/ModMetadata#getId()Ljava/lang/String;',
   'net/minecraft/core/BlockPos#<init>(III)V',

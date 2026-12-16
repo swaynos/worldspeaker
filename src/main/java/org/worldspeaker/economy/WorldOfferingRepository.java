@@ -32,6 +32,19 @@ public final class WorldOfferingRepository {
         }
         public UUID id() { return id; }
         public String label() { return parts.size() == 2 ? "double chest" : parts.getFirst().kind(); }
+        public String repositoryKey() {
+            return label() + ":" + parts.stream().map(part -> {
+                Position p = part.position();
+                return p.x() + "," + p.y() + "," + p.z();
+            }).collect(java.util.stream.Collectors.joining(";"));
+        }
+        /** Hash of the bounded assessment, never a substitute for exact slot and object checks. */
+        public String assessmentHash(UUID player, long revision) {
+            try {
+                byte[] bytes = request(player, revision).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+            } catch (java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+        }
         public String request(UUID player, long revision) {
             return PlayerAssessmentSnapshot.repository(player, id, revision, slots);
         }

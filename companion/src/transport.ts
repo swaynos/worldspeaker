@@ -1,3 +1,5 @@
+import {createServer, type Server} from 'node:https';
+import {isIPv4} from 'node:net';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { WebSocket, WebSocketServer, type RawData } from 'ws';
 import {
@@ -260,7 +262,8 @@ export class WorldspeakerTransport {
     this.authenticatedSource = authenticatedSource === undefined ? undefined : createTransportSource(authenticatedSource);
   }
 
-  async start(): Promise<void> {
+  private tlsServer?: Server;
+  async start(tls?: {host:string; cert:Buffer; key:Buffer}): Promise<void> {
     if (this.stopped) throw new Error('Worldspeaker transport is stopped');
     if (this.server) throw new Error('Worldspeaker transport is already started');
     if (!this.config.enabled) throw new Error('Worldspeaker channel is disabled');
@@ -269,9 +272,15 @@ export class WorldspeakerTransport {
       throw new Error('deployment manifest mismatch');
     }
     this.onStatus('starting', 'WS-COMPAT-COMPANION-STARTING');
+    const endpoint = new URL(this.config.serverEndpoint);
+    if (tls) {
+      if (endpoint.protocol !== 'wss:' || !isIPv4(tls.host) ||
+          !/^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(tls.host)) throw INVALID_ENDPOINT;
+      this.tlsServer = createServer({cert:tls.cert,key:tls.key,minVersion:'TLSv1.3',handshakeTimeout:5000},
+        (_req,res)=>{res.writeHead(404);res.end();});
+    } else if (endpoint.protocol !== 'ws:' || endpoint.hostname !== '127.0.0.1') throw INVALID_ENDPOINT;
     const server = new WebSocketServer({
-      host: this.config.bindHost,
-      port: this.config.port,
+      ...(this.tlsServer ? {server:this.tlsServer,path:endpoint.pathname} : {host:this.config.bindHost,port:this.config.port}),
       maxPayload: MAX_FRAME_BYTES,
       perMessageDeflate: false,
       clientTracking: false,
@@ -288,6 +297,7 @@ export class WorldspeakerTransport {
       };
       server.once('listening', onListening);
       server.once('error', onError);
+      if (tls) this.tlsServer!.listen(this.config.port,tls.host);
     });
     server.on('connection', (socket) => this.acceptConnection(socket));
     this.onStatus('unavailable', this.sharedWork.failureReason ?? 'WS-COMPAT-COMPANION-WAITING-FOR-PEER');
@@ -1133,6 +1143,10 @@ export class WorldspeakerTransport {
     const server = this.server;
     this.server = undefined;
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (this.tlsServer) {
+      const listener = this.tlsServer;
+      await new Promise<void>(resolve=>{listener.close(()=>resolve());listener.closeAllConnections();});
+    }
   }
 
   private expireRequests(peer: Peer, now: number): void {

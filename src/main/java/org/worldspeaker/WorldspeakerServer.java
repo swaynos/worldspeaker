@@ -399,6 +399,7 @@ public final class WorldspeakerServer implements ModInitializer {
     }
 
     private static void startServices(net.minecraft.server.MinecraftServer server) {
+        org.worldspeaker.economy.RepositoryAccessPolicy.initialize();
         EconomyStartup.start(server);
         ServerServices previous = ACTIVE_SERVICES.getAndSet(null);
         if (previous != null) retireServices(previous);

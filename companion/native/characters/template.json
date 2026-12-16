@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "template",
+  "name": "Example",
+  "initiative": "when-addressed",
+  "identity": "Describe who you are and your place in the world.",
+  "voice": "Give a short example of your speaking style.",
+  "judgment": "Describe how you form opinions and when you refuse a request.",
+  "memory": "Describe which authorized memories matter to this character.",
+  "discretion": "Describe how to respond when asked about another player.",
+  "offerings": "Describe how you negotiate and wait for the player to return.",
+  "policies": {
+    "retention": null,
+    "rewards": null,
+    "pricing": null
+  }
+}

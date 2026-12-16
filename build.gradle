@@ -92,9 +92,8 @@ tasks.register('verifyPublicBodyUnicodeData', Exec) {
     inputs.file('tools/unicode/generate-public-body-unicode.mjs')
     inputs.files(publicBodyUnicodeSources)
     inputs.files('compatibility/unicode/public-body-unicode-15.0.0.json',
-            'companion/src/generated/public-body-unicode.ts',
             'src/main/java/org/worldspeaker/generated/PublicBodyUnicode.java')
-    commandLine 'node', 'tools/unicode/generate-public-body-unicode.mjs', '--check'
+    commandLine 'node', 'tools/unicode/generate-public-body-unicode.mjs', '--minecraft', '--check'
 }
 
 tasks.register('verifyAbilityContracts', Exec) {
@@ -103,8 +102,7 @@ tasks.register('verifyAbilityContracts', Exec) {
     inputs.files('compatibility/ability-contracts-v1.json', 'compatibility/ability-contracts-v1.schema.json',
             'compatibility/ability-discovery-v1.schema.json', 'compatibility/ability-predicates-v1.schema.json',
             'compatibility/ability-contracts-v1-schema-resource.json', 'tools/abilities/generate-ability-contracts.mjs')
-    inputs.files('companion/src/generated/ability-catalogue.ts', fileTree('companion/compatibility'))
-    commandLine 'node', 'tools/abilities/generate-ability-contracts.mjs', '--check'
+    commandLine 'node', 'tools/abilities/generate-ability-contracts.mjs', '--minecraft', '--check'
 }
 
 tasks.register('generateDeploymentMetadata') {
@@ -210,7 +208,15 @@ tasks.register('generateLoadHarnessMetadata') {
     }
 }
 
-tasks.named('compileJava') {
+// Loom regenerates ZIP timestamps and entry order on a new machine.
+// Normalize the local derived archive only; Gradle still verifies the pinned ZIP.
+tasks.register("normalizeMinecraftCompileInput", Exec) {
+    def merged = file(".gradle/loom-cache/minecraftMaven/net/minecraft/minecraft-merged-7a85c54fc6/26.3/minecraft-merged-7a85c54fc6-26.3.jar")
+    commandLine "python3", "tools/compat/normalize-loom.py", merged
+}
+
+tasks.named("compileJava") {
+    dependsOn tasks.named("normalizeMinecraftCompileInput")
     dependsOn tasks.named('generateDeploymentMetadata'), tasks.named('verifyPublicBodyUnicodeData'), tasks.named('verifyAbilityContracts')
 }
 

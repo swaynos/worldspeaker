@@ -385,12 +385,18 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
         }
         notifyDelivery(failed, OutboundDelivery.FAILED);
         handshakeDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        try {
         HttpClient client = httpClient;
         if (client == null) {
-            client = HttpClient.newBuilder().executor(httpExecutor).connectTimeout(Duration.ofMillis(5000)).build();
+            var builder = HttpClient.newBuilder().executor(httpExecutor).connectTimeout(Duration.ofMillis(5000));
+            if ("wss".equals(config.endpoint().getScheme())) {
+                builder.sslContext(PeerTrust.load());
+            } else if (!"127.0.0.1".equals(config.endpoint().getHost()) || System.getProperty("worldspeaker.ca") != null) {
+                throw new IllegalArgumentException("Unencrypted remote endpoint refused");
+            }
+            client = builder.build();
             httpClient = client;
         }
-        try {
             CompletableFuture<WebSocket> attempt = client.newWebSocketBuilder().connectTimeout(Duration.ofMillis(5000))
                     .buildAsync(config.endpoint(), new GenerationListener(generation));
             connectFuture = attempt;

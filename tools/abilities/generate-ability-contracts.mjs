@@ -48,7 +48,7 @@ const validationResource = {
 };
 const validationResourceText = `${JSON.stringify(validationResource, null, 2)}\n`;
 
-const require = createRequire(resolve(root, 'companion/package.json'));
+const require = createRequire(resolve(root, 'tools/package.json'));
 const Ajv2020 = require('ajv/dist/2020').default;
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 ajv.addKeyword({ keyword: 'worldspeakerAsciiOnly', schemaType: 'boolean', type: 'string',
@@ -87,6 +87,7 @@ outputFiles.set(resolve(root, 'companion/compatibility/ability-contracts-v1-sche
 
 const check = process.argv.includes('--check');
 for (const [path, expected] of outputFiles) {
+  if (process.argv.includes('--minecraft') && path.startsWith(resolve(root, 'companion') + '/')) continue;
   if (check) {
     let actual;
     try { actual = await readFile(path, 'utf8'); }
@@ -97,4 +98,4 @@ for (const [path, expected] of outputFiles) {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, expected, 'utf8');
 }
-if (check) process.stdout.write('WS-ABILITY-CATALOGUE-FRESH: canonical source and packaged companions match.\n');
+if (check) process.stdout.write('WS-ABILITY-CATALOGUE-FRESH: selected contract outputs match.\n');

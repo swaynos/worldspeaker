@@ -1,0 +1,23 @@
+{
+  "name": "@worldspeaker/openclaw-channel",
+  "version": "0.1.0-dev.1",
+  "type": "module",
+  "openclaw": {
+    "extensions": [
+      "./dist/native.mjs"
+    ]
+  },
+  "peerDependencies": {
+    "openclaw": "2026.12.4"
+  },
+  "dependencies": {
+    "ws": "8.22.0",
+    "ajv": "8.17.1"
+  },
+  "files": [
+    "dist",
+    "compatibility",
+    "openclaw.plugin.json",
+    "characters"
+  ]
+}

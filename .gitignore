@@ -37,3 +37,7 @@ docs/qualification/COMPAT-01/runs/*
 docs/r**/
 docs/r**/*
 TEMP*.md
+tools/node_modules/
+companion/native/dist/
+companion/native/compatibility/
+companion/native/*.tgz

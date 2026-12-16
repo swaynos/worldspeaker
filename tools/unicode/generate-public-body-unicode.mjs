@@ -311,12 +311,16 @@ const outputs = [
   [generatedTypeScriptPath, generatedTypeScript],
   [generatedJavaPath, generatedJava],
 ];
-const arguments_ = process.argv.slice(2);
+const component = process.argv[2];
+const javaOnly = component === '--minecraft';
+const pluginOnly = component === '--openclaw';
+const arguments_ = process.argv.slice(javaOnly || pluginOnly ? 3 : 2);
 if (arguments_.length > 1 || arguments_.some((argument) => argument !== '--check')) {
   throw new Error('Usage: node tools/unicode/generate-public-body-unicode.mjs [--check]');
 }
 const checkOnly = arguments_.includes('--check');
 for (const [path, expected] of outputs) {
+  if ((javaOnly && path === generatedTypeScriptPath) || (pluginOnly && path === generatedJavaPath)) continue;
   let actual = null;
   try {
     actual = readFileSync(path, 'utf8');

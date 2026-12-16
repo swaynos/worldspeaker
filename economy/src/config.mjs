@@ -639,6 +639,7 @@ export async function loadOperatorConfig(roots) {
     ownerRules: loaded['valuation.ownerRules'],
     ownerRulesFile: filesByKey['valuation.ownerRules'],
     exchangePolicy: loaded.exchangePolicy,
+    exchangePolicyFile: filesByKey.exchangePolicy,
     sourceFiles: files.sort(),
   });
 }
@@ -646,21 +647,31 @@ export async function loadOperatorConfig(roots) {
 export async function replaceOwnerRulesFile(roots, ownerRulesFile, ownerRules) {
   await validateEconomyDocument(ownerRules, 'owner-rules-v1.schema.json', 'valuation.ownerRules');
   validateRules(ownerRules);
+  return replaceConfig(roots, ownerRulesFile, ownerRules, 'valuation.ownerRules');
+}
+
+export async function replaceExchangePolicy(roots, file, policy) {
+  await validateEconomyDocument(policy, 'exchange-policy-v1.schema.json', 'exchangePolicy');
+  validateExchangePolicy(policy);
+  return replaceConfig(roots, file, policy, 'exchangePolicy');
+}
+
+async function replaceConfig(roots, file, document, label) {
   const target = await resolveContainedFile(
-    ownerRulesFile,
+    file,
     roots.config,
-    'valuation.ownerRules',
+    label,
   );
   const directory = path.dirname(target);
   const realDirectory = await realpath(directory);
   if (!contained(realDirectory, roots.config)) {
-    throw new EconomyConfigError('valuation.ownerRules directory escapes config/');
+    throw new EconomyConfigError('Configuration directory escapes config/');
   }
   const temporary = path.join(directory, `.${path.basename(target)}.${process.pid}.${randomBytes(12).toString('hex')}.tmp`);
   let handle;
   try {
     handle = await open(temporary, 'wx', 0o600);
-    await handle.writeFile(`${JSON.stringify(ownerRules, null, 2)}\n`, 'utf8');
+    await handle.writeFile(`${JSON.stringify(document, null, 2)}\n`, 'utf8');
     await handle.sync();
     await handle.close();
     handle = undefined;
