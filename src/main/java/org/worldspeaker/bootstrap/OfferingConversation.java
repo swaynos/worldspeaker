@@ -45,6 +45,7 @@ public final class OfferingConversation implements AutoCloseable {
             return catalogue.equals(verifiedCatalogue) && context.same(access.current(context.source.playerId())) &&
                     selection.matches(access.repository(context));
         }
+        public boolean binds(Object identity) { return selection.singleContainer(identity); }
         /** Construct immutable journal input. This does not authorize or execute an exchange. */
         public ExchangeJournal.Terms terms(UUID transaction, long expiresAt, String payment, String reward) {
             UUID player=context.source.playerId();
@@ -53,6 +54,21 @@ public final class OfferingConversation implements AutoCloseable {
                     catalogue,payment,reward);
         }
     }
+    private record Pending(AssessedOffering offering, long opened) {}
+    private final Map<UUID, Pending> pending = new HashMap<>();
+
+    /** Single-use server-side handoff, not consent. Never accept a model-supplied selection. */
+    public AssessedOffering claim(Context actor, String verifiedCatalogue) {
+        if (closed || actor == null || !actor.source.authenticatedPlayer()) return null;
+        UUID player = actor.source.playerId();
+        Pending candidate = pending.get(player);
+        if (candidate == null || !candidate.offering.context.same(actor)) return null;
+        pending.remove(player);
+        long age = access.now() - candidate.opened;
+        return age >= 0 && age < WINDOW_NANOS && candidate.offering.current(access, verifiedCatalogue)
+                ? candidate.offering : null;
+    }
+
     public interface Access {
         long now();
         Context current(UUID playerId);
@@ -143,6 +159,7 @@ public final class OfferingConversation implements AutoCloseable {
         if (age < 0 || age >= WINDOW_NANOS) { invalidate(context.source.playerId()); return; }
         UUID player = context.source.playerId();
         Turn turn = parse(text, name, aliases, addressed);
+        if (turn == Turn.CANCEL) pending.remove(player);
         Session s = live(context, capture.capturedAtNanos(), access.now());
         if (turn == Turn.BEGIN && addressed) {
             invalidate(player);
@@ -191,7 +208,9 @@ public final class OfferingConversation implements AutoCloseable {
                     if (finish(selected, result.status(), publisher) &&
                             (result.status().equals("VALUED") || result.status().equals("OWNER_RULE")) &&
                             context.same(access.current(player)) && selected.selection.matches(access.repository(context))) {
-                        access.assessed(new AssessedOffering(context, selected.selection, revision, result.context()));
+                        var offering = new AssessedOffering(context, selected.selection, revision, result.context());
+                        if (pending.size() < MAX_SESSIONS) pending.put(player, new Pending(offering, access.now()));
+                        access.assessed(offering);
                     }
                 })) finish(selected, "UNAVAILABLE", publisher);
             });
@@ -230,6 +249,9 @@ public final class OfferingConversation implements AutoCloseable {
     /** Cancellation is bound to the authenticated actor/actual viewer, never a claimed UUID alone. */
     public void invalidateSource(InteractionIngress.SourceFacts source) {
         if (source == null || !source.authenticatedPlayer()) return;
+        Pending candidate = pending.get(source.playerId());
+        if (candidate != null && candidate.offering.context.source.player() == source.player() &&
+                candidate.offering.context.source.connection() == source.connection()) pending.remove(source.playerId());
         Session s = sessions.get(source.playerId());
         if (s != null && s.context.source.player() == source.player() &&
                 s.context.source.connection() == source.connection()) sessions.remove(source.playerId());
@@ -239,11 +261,12 @@ public final class OfferingConversation implements AutoCloseable {
     public void otherPublication(InteractionIngress.SourceFacts viewer, FirstReplyScheduler.PublicationResult result) {
         if (result != FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT) invalidateSource(viewer);
     }
-    public void invalidate(UUID player) { sessions.remove(player); }
+    public void invalidate(UUID player) { pending.remove(player); sessions.remove(player); }
     public void tick() {
         if (closed) return;
         access.tick();
+        pending.values().removeIf(p -> access.now() - p.opened >= WINDOW_NANOS);
         for (Session s : List.copyOf(sessions.values())) live(s.context, access.now(), access.now());
     }
-    @Override public void close() { closed = true; sessions.clear(); access.close(); }
+    @Override public void close() { closed = true; pending.clear(); sessions.clear(); access.close(); }
 }
