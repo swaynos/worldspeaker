@@ -31,6 +31,21 @@ class ExchangeJournalTest {
         return new State(new Evidence(plan.payment().after(),marker(e,PAYMENT)),
                 delivered ? new Evidence(plan.reward().after(),marker(e,REWARD)) : initial.destination());
     }
+    @Test void reconciliationSelectsOnlyOneBoundOutstandingTransaction() {
+        var t = terms(1);
+        var id = t.transaction();
+        for (Stage stage : Stage.values()) {
+            var entry = new Entry(t, stage, event, null, null, plan);
+            var entries = java.util.List.of(entry);
+            assertEquals(entry.needsRecovery() ? entry : null, ServerExchanges.outstanding(entries, id));
+            assertNull(ServerExchanges.outstanding(entries, UUID.randomUUID()));
+            assertNull(ServerExchanges.outstanding(java.util.List.of(entry, entry), id));
+            assertNull(ServerExchanges.outstanding(java.util.List.of(new Entry(t, stage, null, null, null, plan)), id));
+            assertNull(ServerExchanges.outstanding(java.util.List.of(new Entry(t, stage, event, null, null, null)), id));
+        }
+        assertNull(ServerExchanges.outstanding(java.util.List.of(), id));
+    }
+
     @Test void consentIsNotInspectionAndCannotFollowChangedTerms() throws Exception {
         var dir=directory();var a=terms(1);var b=terms(2);
         try(var j=new ExchangeJournal(dir,now)) {

@@ -83,11 +83,38 @@ public final class ServerExchanges implements AutoCloseable {
     }
     boolean recover() {
         if (closed || !server.isSameThread() || lane.recovery().size()!=1) return false;
-        Terms t=lane.recovery().getFirst().terms();
-        if (!bind(t)) return false;
-        if (coordinator.recover()) return true;
-        grants.remove(t.player());
-        return false;
+        return recover(lane.recovery().getFirst().terms().transaction());
+    }
+    private boolean recover(UUID id) {
+        if (closed || !server.isSameThread() || coordinator.busy()) return false;
+        Entry entry = outstanding(lane.recovery(), id);
+        if (entry == null) return false;
+        Terms terms = entry.terms();
+        try {
+            if (!bind(terms)) return false;
+            try {
+                return world.matchesRecovery(entry) && coordinator.recover();
+            } finally {
+                if (!coordinator.busy()) grants.remove(terms.player());
+            }
+        } catch (java.io.IOException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+    static Entry outstanding(java.util.List<Entry> entries, UUID id) {
+        if (entries.size() != 1) return null;
+        Entry entry = entries.getFirst();
+        return entry.needsRecovery() && entry.terms().transaction().equals(id) &&
+                entry.plan() != null && entry.consentEvent() != null ? entry : null;
+    }
+    public String obligations(UUID reconcile) {
+        if (closed || !server.isSameThread()) return "Unavailable";
+        if (reconcile != null) return recover(reconcile) ? "Reconciliation requested; inspect status again" : "Reconciliation refused";
+        var entries = lane.recovery();
+        String status = "Journal " + lane.status() + "; outstanding=" + entries.size() + "; busy=" + coordinator.busy();
+        for (Entry entry : entries.stream().limit(10).toList())
+            status += " | " + entry.terms().transaction() + " " + entry.stage();
+        return status;
     }
     public void tick() {
         if (closed || !server.isSameThread()) return;

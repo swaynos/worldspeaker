@@ -1,6 +1,9 @@
 package org.worldspeaker;
 
 import com.google.gson.JsonObject;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -52,6 +55,22 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 public final class WorldspeakerServer implements ModInitializer {
+    private static boolean localConsole(CommandSourceStack source) {
+        return source.getEntity() == null && (Object) source instanceof ServerCommandSourceOutputAccessor output &&
+                output.worldspeaker$getCommandOutput() == source.getServer();
+    }
+    private static int obligations(CommandSourceStack source, String transaction) {
+        var services = ACTIVE_SERVICES.get();
+        if (!localConsole(source) || services == null || !services.ownsServer(source.getServer()) ||
+                !source.getServer().isSameThread()) return 0;
+        UUID id = null;
+        if (transaction != null) {
+            try { id = UUID.fromString(transaction); } catch (IllegalArgumentException invalid) { return 0; }
+            if (!id.toString().equals(transaction)) return 0;
+        }
+        LOGGER.info("{}", services.obligations(id));
+        return 1;
+    }
     private static final Logger LOGGER = LoggerFactory.getLogger("Worldspeaker");
     private static final String PROCESS_EPOCH_ID = UUID.randomUUID().toString();
     private static RuntimeFacts localFacts;
@@ -74,7 +93,15 @@ public final class WorldspeakerServer implements ModInitializer {
                 System.getProperty("java.runtime.version", "unknown"));
         configPath = loader.getConfigDir().toAbsolutePath().normalize().resolve("worldspeaker.properties");
 
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> AskCommand.register(dispatcher));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            AskCommand.register(dispatcher);
+            dispatcher.register(LiteralArgumentBuilder.<CommandSourceStack>literal("wsobligations")
+                    .requires(WorldspeakerServer::localConsole)
+                    .executes(c -> obligations(c.getSource(), null))
+                    .then(LiteralArgumentBuilder.<CommandSourceStack>literal("reconcile")
+                            .then(RequiredArgumentBuilder.<CommandSourceStack,String>argument("transaction", StringArgumentType.word())
+                                    .executes(c -> obligations(c.getSource(), StringArgumentType.getString(c,"transaction"))))));
+        });
         AttentionListener.register(attentionAccess());
         NaturalAddressListener.register(naturalAddressAccess());
         ServerLifecycleEvents.SERVER_STARTED.register(WorldspeakerServer::startServices);

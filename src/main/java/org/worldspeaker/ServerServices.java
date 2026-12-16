@@ -90,6 +90,9 @@ public final class ServerServices {
     public long generation() { return generation; }
     public ThreadBoundary.ServerEpoch threadBoundaryToken() { return threadBoundaryToken; }
     public Path configPath() { return configPath; }
+    String obligations(java.util.UUID id) {
+        return active.get() && exchangeOwner != null ? exchangeOwner.obligations(id) : "Exchange service unavailable";
+    }
     public boolean ownsServer(Object server) { return serverIdentity == server; }
     public boolean isActive() { return active.get(); }
 

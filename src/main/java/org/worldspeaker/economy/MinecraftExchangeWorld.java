@@ -86,6 +86,15 @@ final class MinecraftExchangeWorld implements ExchangeCoordinator.World {
         ContainerReceipts.stamp(copy,e,effect);
         return new Images(ContainerReceipts.capture(block,registry).hash(),ContainerReceipts.capture(copy,registry).hash());
     }
+    // Reconstruct only the still-unissued effect. An existing intent is read-only.
+    boolean matchesRecovery(Entry entry) throws IOException {
+        Grant grant = current(entry.terms());
+        if (grant == null || entry.plan() == null || entry.consentEvent() == null || !entry.needsRecovery()) return false;
+        if (entry.stage() == Stage.REWARD_INTENT) return true;
+        if (!authority.transferAllowed(grant, Effect.REWARD)) return false;
+        Entry prediction = new Entry(entry.terms(), Stage.ACCEPTED, entry.consentEvent(), null, null, null);
+        return entry.plan().reward().equals(predict(grant.reward(), prediction, Effect.REWARD));
+    }
     public Plan predict(Entry e, Containers pair) throws IOException {
         if (e.stage()!=Stage.ACCEPTED) throw new IOException("No consent");
         var g=Objects.requireNonNull(require(e.terms(),pair,Effect.PAYMENT));

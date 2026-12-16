@@ -60,6 +60,7 @@ final class ExchangeCoordinator {
                 });
     }
     // The caller may request reconciliation, never provide a purported payment receipt.
+    boolean busy() { return active != null; }
     boolean recover() {
         if (!live() || active != null || lane.recovery().size() != 1) return false;
         observe(lane.recovery().getFirst());
