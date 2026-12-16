@@ -113,7 +113,7 @@ final class EconomySnapshotDiscovery {
                 List<EconomySnapshot.Recipe> discovered;
                 if (recipe.getClass() == ShapedRecipe.class) {
                     discovered = discoverShaped(recipeId, typeId, (ShapedRecipe) recipe, itemRegistry,
-                            itemsById, reservedRecipeIds);
+                            itemsById, reservedRecipeIds, coverage);
                 } else if (recipe.getClass() == ShapelessRecipe.class) {
                     discovered = discoverShapeless(recipeId, typeId, (ShapelessRecipe) recipe, itemRegistry,
                             itemsById, reservedRecipeIds);
@@ -151,7 +151,7 @@ final class EconomySnapshotDiscovery {
 
     private static List<EconomySnapshot.Recipe> discoverShaped(
             String id, String type, ShapedRecipe recipe, Registry<Item> itemRegistry, Map<String, Item> itemsById,
-            Set<String> reservedIds) {
+            Set<String> reservedIds, List<EconomySnapshot.Coverage> coverage) {
         if (recipe.getWidth() < 1 || recipe.getHeight() < 1 ||
                 recipe.getWidth() > 3 || recipe.getHeight() > 3) {
             throw new UnsupportedRecipe("crafting_grid_out_of_bounds");
@@ -169,7 +169,7 @@ final class EconomySnapshotDiscovery {
             alternatives.add(ingredientOptions(ingredient.get(), itemRegistry));
         }
         return discoverCraftingVariants(id, type, recipe, recipe.getWidth(), recipe.getHeight(),
-                positions, alternatives, itemRegistry, itemsById, reservedIds);
+                positions, alternatives, itemRegistry, itemsById, reservedIds, coverage);
     }
 
     private static List<EconomySnapshot.Recipe> discoverShapeless(
@@ -184,15 +184,17 @@ final class EconomySnapshotDiscovery {
             alternatives.add(ingredientOptions(ingredients.get(index), itemRegistry));
         }
         return discoverCraftingVariants(id, type, recipe, 3, 3, positions, alternatives,
-                itemRegistry, itemsById, reservedIds);
+                itemRegistry, itemsById, reservedIds, null);
     }
 
     private static List<EconomySnapshot.Recipe> discoverCraftingVariants(
             String id, String type, CraftingRecipe recipe, int width, int height, List<Integer> positions,
             List<List<String>> alternatives, Registry<Item> itemRegistry, Map<String, Item> itemsById,
-            Set<String> reservedIds) {
+            Set<String> reservedIds, List<EconomySnapshot.Coverage> shapedCoverage) {
         EconomyRecipeInputs.Expansion expansion =
                 EconomyRecipeInputs.expand(alternatives, MAX_VARIANTS_PER_RECIPE);
+        boolean partial = shapedCoverage != null && "ingredient_expansion_limit".equals(expansion.failure());
+        if (partial) expansion = EconomyRecipeInputs.uniform(alternatives, MAX_VARIANTS_PER_RECIPE);
         if (!expansion.supported()) throw new UnsupportedRecipe(expansion.failure());
         if (positions.isEmpty()) throw new UnsupportedRecipe("recipe_has_no_inputs");
 
@@ -226,6 +228,7 @@ final class EconomySnapshotDiscovery {
             discovered.add(new EconomySnapshot.Recipe(
                     outputId, EconomyRecipeInputs.counts(variant), split.outputs(), split.returned()));
         }
+        if (partial) shapedCoverage.add(new EconomySnapshot.Coverage(id, type, "uniform_ingredients_only"));
         return discovered;
     }
 

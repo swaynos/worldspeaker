@@ -35,4 +35,24 @@ final class EconomyRecipeInputsTest {
                 EconomyRecipeInputs.expand(List.of(List.of("a", "b"), List.of("c", "d")), 3).failure());
         assertFalse(EconomyRecipeInputs.expand(List.of(List.of("a")), 1).variants().isEmpty());
     }
+
+    @Test
+    void oversizedChestUsesOnlyUniformPlanks() {
+        var slots = java.util.Collections.nCopies(8, List.of("oak", "birch", "spruce"));
+        assertFalse(EconomyRecipeInputs.expand(slots, 4096).supported());
+        var variants = EconomyRecipeInputs.uniform(slots, 4096).variants();
+        assertEquals(3, variants.size());
+        for (String wood : slots.getFirst()) assertTrue(variants.contains(java.util.Collections.nCopies(8, wood)));
+    }
+
+    @Test
+    void groupedChoicesPreserveSlotsAndRespectProductBound() {
+        var slots = List.of(List.of("b", "a"), List.of("a", "c"), List.of("a", "b"));
+        assertEquals("ingredient_expansion_limit", EconomyRecipeInputs.uniform(slots, 3).failure());
+        var variants = EconomyRecipeInputs.uniform(slots, 4).variants();
+        assertEquals(4, variants.size());
+        assertTrue(variants.contains(List.of("b", "a", "b")));
+        assertTrue(variants.contains(List.of("a", "c", "a")));
+        assertFalse(EconomyRecipeInputs.uniform(List.of(List.of()), 4).supported());
+    }
 }
