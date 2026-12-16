@@ -55,16 +55,49 @@ class ContainerExchangeTest {
             var terms=selected.terms(UUID.randomUUID(),System.currentTimeMillis()+30000,"slot0:2 diamonds","barrel:3,64,1:slot0:1 stone");
             assertEquals(kind+":1,64,1",terms.repository());
             assertFalse(selected.current(this,"0".repeat(64)));
-            journal.propose(terms);assertFalse(journal.begin(terms,PLAYER,PAYMENT));return terms;
+            journal.propose(terms);assertFalse(journal.beginPayment(terms,PLAYER,null,null));return terms;
+        }
+        boolean authorize(ExchangeJournal j,Terms t) throws Exception {
+            Entry e=j.get(t.transaction());
+            if(e.stage()!=Stage.ACCEPTED)return false;
+            var expected=new Port(kind);
+            State before=state(expected,null,null);
+            expected.source.removeItem(0,2);
+            expected.destination.setItem(0,new ItemStack(Items.STONE));
+            State after=state(expected,marker(e,PAYMENT),marker(e,REWARD));
+            Plan plan=new Plan(new Images(before.source().hash(),after.source().hash()),
+                    new Images(before.destination().hash(),after.destination().hash()));
+            return j.beginPayment(t,PLAYER,plan,state(this,null,null));
         }
         boolean pay(ExchangeJournal j,Terms t)throws Exception {
-            if(!selected.terms(t.transaction(),t.expiresAt(),t.payment(),t.reward()).equals(t)||!selected.current(this,t.catalogueHash())||!destination.isEmpty()||!j.begin(t,PLAYER,PAYMENT))return false;
+            if(!selected.terms(t.transaction(),t.expiresAt(),t.payment(),t.reward()).equals(t)||!selected.current(this,t.catalogueHash())||!destination.isEmpty()||!authorize(j,t))return false;
             var removed=source.removeItem(0,2);assertEquals(2,removed.getCount());assertTrue(removed.is(Items.DIAMOND));return true;
         }
     }
-    void save(BaseContainerBlockEntity block,String name)throws Exception {
-        NbtIo.write(block.saveWithoutMetadata(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY)),temp.resolve(name));
+    // Fixture-only marker in the same NBT record. No live block entity persistence hook assumed.
+    static byte[] encode(BaseContainerBlockEntity block,String proof) throws Exception {
+        var tag=block.saveWithoutMetadata(RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY));
+        tag.putString("FixtureIdentity",block.getBlockPos()+":"+block.getClass().getSimpleName());
+        if(proof!=null)tag.putString("FixtureReceipt",proof);
+        var bytes=new java.io.ByteArrayOutputStream();
+        NbtIo.write(tag,new java.io.DataOutputStream(bytes));return bytes.toByteArray();
     }
+    static State state(Port p,String paid,String rewarded)throws Exception {
+        return new State(new Evidence(fingerprint(encode(p.source,paid)),paid),
+                new Evidence(fingerprint(encode(p.destination,rewarded)),rewarded));
+    }
+    void save(BaseContainerBlockEntity block,String name,String proof)throws Exception {
+        Files.write(temp.resolve(name),encode(block,proof));
+    }
+    Evidence read(String name)throws Exception {
+        Path path=temp.resolve(name);if(!Files.exists(path))return null;
+        byte[] bytes=Files.readAllBytes(path);
+        try {
+            var tag=NbtIo.read(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes)));
+            return new Evidence(fingerprint(bytes),tag.getString("FixtureReceipt").orElse(null));
+        } catch(java.io.IOException|RuntimeException malformed){return null;}
+    }
+    State saved()throws Exception {return new State(read("payment.nbt"),read("reward.nbt"));}
     void load(BaseContainerBlockEntity block,String name)throws Exception {
         block.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING,RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY),NbtIo.read(temp.resolve(name))));
     }
@@ -73,25 +106,25 @@ class ContainerExchangeTest {
         var p=new Port(kind);p.useRealOperator(temp.resolve("operator"));var dir=temp.toRealPath();Terms t;
         try(var j=new ExchangeJournal(dir,Clock.systemUTC())) {
             t=p.propose(j);j.accept(t,PLAYER,UUID.randomUUID(),Consent.EXCHANGE);assertTrue(p.pay(j,t));
-            save(p.source,"payment.nbt");save(p.destination,"reward.nbt");
+            save(p.source,"payment.nbt",marker(j.get(t.transaction()),PAYMENT));save(p.destination,"reward.nbt",null);
         }
         p.reset();load(p.source,"payment.nbt");load(p.destination,"reward.nbt");
         try(var j=new ExchangeJournal(dir,Clock.systemUTC())) {
-            assertEquals(Stage.PAYMENT_INTENT,j.recovery().getFirst().stage());assertFalse(j.begin(t,PLAYER,PAYMENT));
+            assertEquals(Stage.PAYMENT_INTENT,j.recovery().getFirst().stage());assertFalse(j.beginPayment(t,PLAYER,j.get(t.transaction()).plan(),saved()));
             assertTrue(ItemStack.matches(new ItemStack(Items.DIAMOND,1),p.source.getItem(0)));
             assertTrue(ItemStack.matches(new ItemStack(Items.DIRT,5),p.source.getItem(8)));assertTrue(p.destination.isEmpty());
-            j.confirm(t,PAYMENT,"fixture:verified-payment-nbt");assertTrue(j.begin(t,PLAYER,REWARD));
-            p.destination.setItem(0,new ItemStack(Items.STONE));save(p.destination,"reward.nbt");
+            assertEquals(Finding.PAYMENT_VERIFIED,j.reconcile(t,saved()));assertTrue(j.beginReward(t,PLAYER,saved()));
+            p.destination.setItem(0,new ItemStack(Items.STONE));save(p.destination,"reward.nbt",marker(j.get(t.transaction()),REWARD));
         }
         p.reset();load(p.source,"payment.nbt");load(p.destination,"reward.nbt");
         try(var j=new ExchangeJournal(dir,Clock.systemUTC())) {
-            assertEquals(Stage.REWARD_INTENT,j.recovery().getFirst().stage());assertFalse(j.begin(t,PLAYER,REWARD));
+            assertEquals(Stage.REWARD_INTENT,j.recovery().getFirst().stage());assertFalse(j.beginReward(t,PLAYER,saved()));
             assertTrue(ItemStack.matches(new ItemStack(Items.STONE),p.destination.getItem(0)));
             assertEquals(1,p.source.getItem(0).getCount());assertEquals(5,p.source.getItem(8).getCount());
-            j.confirm(t,REWARD,"fixture:verified-reward-nbt");assertTrue(j.recovery().isEmpty());
+            assertEquals(Finding.REWARD_VERIFIED,j.reconcile(t,saved()));assertTrue(j.recovery().isEmpty());
         }
         try(var j=new ExchangeJournal(dir,Clock.systemUTC())) {
-            assertEquals(Stage.COMPLETED,j.get(t.transaction()).stage());assertFalse(j.begin(t,PLAYER,PAYMENT));assertFalse(j.begin(t,PLAYER,REWARD));
+            assertEquals(Stage.COMPLETED,j.get(t.transaction()).stage());assertFalse(j.beginPayment(t,PLAYER,j.get(t.transaction()).plan(),saved()));assertFalse(j.beginReward(t,PLAYER,saved()));
         }
     }
     @ParameterizedTest @ValueSource(strings={"cancel","changed","denied","full"})
@@ -100,6 +133,36 @@ class ContainerExchangeTest {
             var t=p.propose(j);j.accept(t,PLAYER,UUID.randomUUID(),Consent.EXCHANGE);
             switch(mode){case "cancel"->j.cancel(t,PLAYER);case "changed"->p.source.removeItem(8,1);case "denied"->p.allowed=false;case "full"->p.destination.setItem(0,new ItemStack(Items.STONE,64));}
             assertFalse(p.pay(j,t));assertEquals(3,p.source.getItem(0).getCount());assertTrue(j.recovery().isEmpty());
+        }
+    }
+    @ParameterizedTest @ValueSource(strings={"before","partial","unmarked","foreign","changed","reward-torn","payment-rollback"})
+    void interruptedSaveCannotAuthorizeReplay(String mode) throws Exception {
+        var p=new Port("barrel");var dir=temp.toRealPath();Terms t;
+        try(var j=new ExchangeJournal(dir,Clock.systemUTC())) {
+            t=p.propose(j);j.accept(t,PLAYER,UUID.randomUUID(),Consent.EXCHANGE);
+            save(p.source,"payment.nbt",null);save(p.destination,"reward.nbt",null);
+            assertTrue(p.pay(j,t));var e=j.get(t.transaction());
+            if(mode.equals("changed"))p.source.removeItem(8,1);
+            if(!mode.equals("before"))save(p.source,"payment.nbt",switch(mode){
+                case "unmarked" -> null;
+                case "foreign" -> "another-transaction";
+                default -> marker(e,PAYMENT);
+            });
+            if(mode.equals("partial")) Files.write(temp.resolve("payment.nbt"),new byte[]{10,0});
+            if(mode.equals("reward-torn")||mode.equals("payment-rollback")) {
+                assertEquals(Finding.PAYMENT_VERIFIED,j.reconcile(t,saved()));
+                assertTrue(j.beginReward(t,PLAYER,saved()));
+                p.destination.setItem(0,new ItemStack(Items.STONE));
+                save(p.destination,"reward.nbt",marker(e,REWARD));
+                if(mode.equals("reward-torn"))Files.write(temp.resolve("reward.nbt"),new byte[]{10,0});
+                else save(new Port("barrel").source,"payment.nbt",null);
+            }
+        }
+        try(var j=new ExchangeJournal(dir,Clock.systemUTC())) {
+            var pending=j.recovery().getFirst();
+            assertEquals(mode.equals("before")?Finding.UNCHANGED:Finding.AMBIGUOUS,j.reconcile(t,saved()));
+            assertFalse(j.beginPayment(t,PLAYER,pending.plan(),saved()));assertFalse(j.beginReward(t,PLAYER,saved()));
+            assertEquals(List.of(pending),j.recovery());
         }
     }
 }

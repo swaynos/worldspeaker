@@ -63,6 +63,7 @@ public final class WorldspeakerServer implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        org.worldspeaker.economy.ContainerReceipts.initialize();
         FabricLoader loader = FabricLoader.getInstance();
         localFacts = new RuntimeFacts(
                 version(loader, "minecraft"),
