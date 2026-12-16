@@ -30,7 +30,7 @@ class Native {
  if(!client.isReady()||client.authenticatedPeerGeneration()==old)throw new Exception("no automatic reconnect");
  System.out.println("PASS Java reauthenticated after forced TCP drop, new generation");
  String req=UUID.randomUUID().toString(),inv=UUID.randomUUID().toString();
- var player=UUID.randomUUID();var event=new AttributedEvent("fixture-server","fixture-world","zeus","zeus",UUID.randomUUID(),UUID.randomUUID(),System.currentTimeMillis(),System.nanoTime(),"live","command",player,"Requester","minecraft:overworld","Hello Zeus");
+ var player=UUID.randomUUID();var event=new AttributedEvent("fixture-server","fixture-world","zeus","zeus",UUID.randomUUID(),UUID.randomUUID(),System.currentTimeMillis(),System.nanoTime(),"live","command",player,"Requester","minecraft:the_nether","Hello Zeus");
  if(!client.sendDialogueRequest(req,inv,event,UUID.randomUUID().toString(),null,null))throw new Exception("send refused");
  long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(22);
  while(!Files.exists(Path.of(args[0],"inflight"))&&System.nanoTime()<deadline) Thread.sleep(25);
@@ -41,7 +41,7 @@ class Native {
  if(q.poll(4,TimeUnit.SECONDS)!=null||!client.isReady())throw new Exception("late delivery or lost connection");
  System.out.println("PASS Java cancellation no late reply; authenticated peer still ready");
  req=UUID.randomUUID().toString();inv=UUID.randomUUID().toString();
- var next=new AttributedEvent("fixture-server","fixture-world","zeus","zeus",UUID.randomUUID(),UUID.randomUUID(),System.currentTimeMillis(),System.nanoTime(),"live","command",player,"Requester","minecraft:overworld","Hello Zeus again");
+ var next=new AttributedEvent("fixture-server","fixture-world","zeus","zeus",UUID.randomUUID(),UUID.randomUUID(),System.currentTimeMillis(),System.nanoTime(),"live","command",player,"Requester","minecraft:the_end","Hello Zeus again");
  if(!client.sendDialogueRequest(req,inv,next,UUID.randomUUID().toString(),null,null))throw new Exception("second send refused");
  var reply=q.poll(30,TimeUnit.SECONDS);
  if(reply==null||!req.equals(reply.get("requestId").getAsString())||!inv.equals(reply.get("invocationId").getAsString())||!reply.has("text")||!reply.get("text").getAsString().equals("Greetings"))throw new Exception("missing or wrong final: "+reply);

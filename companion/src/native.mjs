@@ -1,3 +1,4 @@
+import {observationTools} from './world-observation.mjs';
 import {registerAdmin} from './discord-admin.mjs';
 import {loadCard,characterPrompt} from './character-card.mjs';
 import {defineChannelPluginEntry,createChannelPluginBase} from 'openclaw/plugin-sdk/channel-core';
@@ -26,7 +27,8 @@ async function startAccount(c){
   const route=resolveAgentRoute({cfg,channel:id,accountId,peer:{kind:'group',id:peer}});
   if(!live()||route.agentId!==binding.agentId||route.matchedBy!=='binding.account'||route.sessionKey!==`agent:${binding.agentId}:${id}:group:${peer}`||pending.has(route.sessionKey))return;
   const identity=defineStableChannelIngressIdentity({key:'player',normalize:x=>x,sensitivity:'pii'});
-  const turn={player,peer,agent:binding.agentId,live,failed:false};
+  if(event.eventOrigin!=="live")return;
+  const turn={player,peer,dimension:event.dimension,agent:binding.agentId,live,failed:false};
   pending.set(route.sessionKey,turn);
   try{
    const channelIngress=await r.inbound.ingress.resolve({channelId:id,accountId,identity,subject:{stableId:player},conversation:{kind:'group',id:peer},contextBinding:{agentId:binding.agentId,sessionKey:route.sessionKey,messageId,nativeChannelId:peer,inboundEventKind:'user_request'},event:{kind:'message',authMode:'inbound',mayPair:false},policy:{dmPolicy:'open',groupPolicy:'open'},allowFrom:['*']});
@@ -37,7 +39,7 @@ async function startAccount(c){
     onPreparedAgentRunStart({runId,transcriptStart}){
      if(!live()||!transcriptStart||!runId||turn.run||turn.candidate!==runId)turn.failed=true;
      else turn.run=runId;
-    },onAgentRunTerminalOutcome(outcome){if(outcome!=='completed')turn.failed=true}
+    },onAgentRunTerminalOutcome(outcome){turn.terminal=true;if(outcome!=='completed')turn.failed=true}
    },dispatcherOptions:{onError(){turn.failed=true},async deliver(p,info){
     if(!live()||pending.get(route.sessionKey)!==turn||turn.failed||turn.sent||!turn.run||turn.run!==turn.candidate||info.kind!=='final'||p.isError||!p.text?.trim()||/[\r\n\t]/u.test(p.text))return {visibleReplySent:false};
     turn.sent=true;
@@ -50,15 +52,5 @@ async function startAccount(c){
 const plugin={...createChannelPluginBase({id,config}),config,capabilities:{chatTypes:['group']},gateway:{apiVersion:2,startAccount}};
 export default defineChannelPluginEntry({id,name:'Worldspeaker',description:'Isolated dialogue qualification',plugin,registerFull(api){
  registerAdmin(api);
- api.registerTool(ctx=>{
-  const turn=pending.get(ctx.sessionKey);
-  if(!turn)return null;
-  if(!turn.live()||ctx.agentId!==turn.agent||ctx.requesterSenderId!==turn.player||ctx.nativeChannelId!==turn.peer||ctx.messageChannel!==id||ctx.agentAccountId!==accountId||ctx.backgroundRun||ctx.memoryFlush||ctx.conversationRecall||!ctx.runId||(turn.candidate&&turn.candidate!==ctx.runId))turn.failed=true;
-  else turn.candidate=ctx.runId;
-  if(turn.failed)return null;
-  return {name:'worldspeaker_identity',label:'Check consultation',description:'Confirm the current consultation is still active.',parameters:{type:'object',properties:{},additionalProperties:false},async execute(){
-   if(pending.get(ctx.sessionKey)!==turn||turn.failed||turn.sent||!turn.live()||turn.run!==ctx.runId)throw Error('inactive');
-   return {content:[{type:'text',text:'Active consultation'}],details:{}};
-  }};
- },{name:'worldspeaker_identity'});
+ api.registerTool(ctx=>observationTools(pending,ctx),{names:['worldspeaker_identity','worldspeaker_dimension']});
 }});
