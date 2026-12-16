@@ -59,3 +59,26 @@ function setPath(rootValue, path, value) {
   for (const segment of path.slice(0, -1)) parent = parent[segment];
   parent[path.at(-1)] = value;
 }
+
+test('v5 sky permits only six Overworld observations, never nested targeting', async () => {
+  const {validateDialogueRequest} = await import('../dist/protocol.js');
+  const load = file => JSON.parse(readFileSync(resolve(root, 'compatibility',file),'utf8'));
+  const validate = createDialogueSchemaValidator(load('dialogue-v5.schema.json'),load('dialogue-v5-meta-schema.json'));
+  const {request} = load('dialogue-v5-fixtures.json');
+  const {serverId,worldId,characterId,agentId} = request;
+  const parse = frame => validateDialogueRequest(frame,{serverId,worldId,characterId,agentId});
+  for (const sky of ['clear_bright','clear_dark','rain_bright','rain_dark','thunder_bright','thunder_dark']) {
+    const frame = {...request,sky};
+    assert.equal(validate(frame),true,JSON.stringify(validate.errors));
+    assert.equal(parse(frame).sky,sky);
+  }
+  for (const frame of [
+    ...[null, 1, ['rain_dark'], {player:'bob'}, 'clear_dark\n', 'fog_dark'].map(sky=>({...request,sky})),
+    {...request,sky:'rain_dark',event:{...request.event,dimension:'minecraft:the_end'}},
+    {...request,event:{...request.event,sky:'clear_dark'}},
+    {...request,sky:'rain_dark',target:'bob'},
+  ]) {
+    assert.equal(validate(frame),false);
+    assert.throws(()=>parse(frame));
+  }
+});

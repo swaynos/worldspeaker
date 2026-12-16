@@ -56,7 +56,7 @@ async function startAccount(c){
   const {route,peer}=playerRoute(lease.epoch);
   if(!live()||route.agentId!==binding.agentId||route.matchedBy!=='binding.account'||route.sessionKey!==`agent:${binding.agentId}:${id}:group:${peer}`||pending.has(route.sessionKey))return;
   const identity=defineStableChannelIngressIdentity({key:'player',normalize:x=>x,sensitivity:'pii'});
-  const turn={player,peer,dimension:event.dimension,agent:binding.agentId,live,failed:false};
+  const turn={player,peer,dimension:event.dimension,sky:request.sky,agent:binding.agentId,live,failed:false};
   pending.set(route.sessionKey,turn);
   try{
    const channelIngress=await r.inbound.ingress.resolve({channelId:id,accountId,identity,subject:{stableId:player},conversation:{kind:'group',id:peer},contextBinding:{agentId:binding.agentId,sessionKey:route.sessionKey,messageId,nativeChannelId:peer,inboundEventKind:'user_request'},event:{kind:'message',authMode:'inbound',mayPair:false},policy:{dmPolicy:'open',groupPolicy:'open'},allowFrom:['*']});
@@ -88,5 +88,5 @@ async function startAccount(c){
 const plugin={...createChannelPluginBase({id,config}),config,capabilities:{chatTypes:['group']},gateway:{apiVersion:2,startAccount}};
 export default defineChannelPluginEntry({id,name:'Worldspeaker',description:'Isolated dialogue qualification',plugin,registerFull(api){
  registerAdmin(api,player=>{if(!activeMemory)throw Error("Offline");return activeMemory.forget(player)});
- api.registerTool(ctx=>observationTools(pending,ctx,validateDraft),{names:['worldspeaker_identity','worldspeaker_dimension','worldspeaker_draft']});
+ api.registerTool(ctx=>observationTools(pending,ctx,validateDraft),{names:['worldspeaker_identity','worldspeaker_dimension','worldspeaker_sky','worldspeaker_draft']});
 }});

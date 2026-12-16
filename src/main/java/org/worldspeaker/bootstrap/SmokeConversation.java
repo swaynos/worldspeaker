@@ -1705,10 +1705,24 @@ public final class SmokeConversation implements AutoCloseable {
                         acknowledgement.audiencePlayerId());
         AttentionAttachment.Prepared context = null;
         try {
-                    context = AttentionAttachment.prepare(attention, request.playerId, nowNanos,
-                    (events, status) -> DialogueEnvelope.request(request.requestId, request.invocationId, request.event,
+            // Server opt-in, Overworld only. No positions, entities, chunks or player inventories.
+            String sky = null;
+            if (Boolean.getBoolean("worldspeaker.observe.sky") && server != null && server.isSameThread() &&
+                    "minecraft:overworld".equals(request.dimension) && currentOriginalOutputPlayer(request) instanceof ServerPlayer player &&
+                    player.level() == server.overworld() && request.invocation.source().authenticatedPlayer()) {
+                var level = server.overworld();
+                sky = (level.isThundering() ? "thunder" : level.isRaining() ? "rain" : "clear") +
+                        (level.isBrightOutside() ? "_bright" : "_dark");
+            }
+            String capturedSky = sky;
+            context = AttentionAttachment.prepare(attention, request.playerId, nowNanos,
+                    (events, status) -> {
+                        var frame = DialogueEnvelope.request(request.requestId, request.invocationId, request.event,
                             request.conversationId, request.replyToMessageId, acknowledgementFrame, events, status,
-                            request.progress.dispatched(), config.abilityPolicy().revision()));
+                            request.progress.dispatched(), config.abilityPolicy().revision());
+                        if (capturedSky != null) frame.addProperty("sky", capturedSky);
+                        return frame;
+                    });
         } catch (IllegalArgumentException invalidFrame) {
             // Even without optional observations, an invalid primary frame fails closed below.
         }

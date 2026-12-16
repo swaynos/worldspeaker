@@ -103,6 +103,7 @@ export type DialogueRequest = Readonly<{
   contextBatch: readonly ContextEvent[];
   contextStatus: ContextStatus;
   acknowledgement: DialogueAcknowledgement | null;
+  sky?: string;
   progressContext: readonly DialogueProgress[];
 }>;
 
@@ -327,12 +328,15 @@ export function validateClientHello(value: unknown, secret: string, binding: Bin
 }
 
 export function validateDialogueRequest(value: unknown, binding: Binding): DialogueRequest {
-  const request = exactRecord(value, DIALOGUE_REQUEST_FIELDS) as unknown as DialogueRequest;
+  const sky = typeof value === 'object' && value !== null && Object.hasOwn(value,'sky');
+  const request = exactRecord(value, sky ? [...DIALOGUE_REQUEST_FIELDS,'sky'] : DIALOGUE_REQUEST_FIELDS) as unknown as DialogueRequest;
   if (request.type !== 'dialogue.request' || request.protocol !== DEPLOYMENT.protocol ||
       !isUuid(request.requestId) || !isUuid(request.invocationId) || request.requestId === request.invocationId ||
       !isNonNegativeSafeInteger(request.abilityPolicyRevision) ||
       !sameBinding(request, binding)) throw new ProtocolRejectionError('dialogue request identity rejected');
   const event = validateEvent(request.event, binding, true);
+  if (sky && (event.dimension !== 'minecraft:overworld' || typeof request.sky !== 'string' ||
+      !/^(clear|rain|thunder)_(bright|dark)$/u.test(request.sky))) throw new ProtocolRejectionError('invalid sky observation');
   if (!sameBinding(event, request) || !request.replyAudience || !sameRecord(request.replyAudience, AUDIENCE_FIELDS) ||
       request.replyAudience.kind !== 'player' || !isUuid(request.replyAudience.playerId) ||
       request.replyAudience.playerId !== event.playerId) throw new ProtocolRejectionError('dialogue audience rejected');

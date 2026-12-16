@@ -26,3 +26,30 @@ test('single capture with no targeting or aborted calls',async()=>{
  assert.deepEqual(result.details,{dimension:'minecraft:the_end',asOf:'request_capture'});
  await assert.rejects(tool.execute('again',{}));
 });
+test('sky is opt-in, Overworld-only, untargetable and revoked with its request',async()=>{
+ const sky=f=>f.bind().find(t=>t.name==='worldspeaker_sky');
+ const f=fixture();f.turn.sky='rain_dark';assert.equal(sky(f),undefined);
+ f.turn.dimension='minecraft:overworld';delete f.turn.sky;assert.equal(sky(f),undefined);
+ f.turn.sky='rain_dark';const tool=sky(f);
+ await assert.rejects(tool.execute('foreign',{player:'bob'}));
+ assert.deepEqual((await tool.execute('read',{})).details,{weather:'rain',light:'dark',asOf:'request_dispatch'});
+ await assert.rejects(tool.execute('repeat',{}));
+ const g=fixture();Object.assign(g.turn,{sky:'clear_bright',dimension:'minecraft:overworld'});
+ const stale=sky(g);g.pending.clear();await assert.rejects(stale.execute('late',{}));
+});
+
+test('sky rechecks the requesting player, run, account and transport lease on execution',async()=>{
+ for(const patch of [{requesterSenderId:'bob'},{runId:'replacement'},{agentAccountId:'other'},
+   {nativeChannelId:'foreign'},{backgroundRun:true},{memoryFlush:true},{conversationRecall:true},
+   {messageChannel:'discord'},{sessionKey:'another'}]){
+  const f=fixture();Object.assign(f.turn,{sky:'clear_dark',dimension:'minecraft:overworld'});
+  const tool=f.bind().find(t=>t.name==='worldspeaker_sky');
+  Object.assign(f.ctx,patch);await assert.rejects(tool.execute('read',{}));
+  assert.equal(f.turn.skyRead,undefined);
+ }
+ const f=fixture();Object.assign(f.turn,{sky:'rain_dark',dimension:'minecraft:overworld'});
+ const tool=f.bind().find(t=>t.name==='worldspeaker_sky');
+ await assert.rejects(tool.execute('aborted',{},AbortSignal.abort()));
+ f.turn.live=()=>false;await assert.rejects(tool.execute('disconnected',{}));
+ assert.equal(f.turn.skyRead,undefined);
+});

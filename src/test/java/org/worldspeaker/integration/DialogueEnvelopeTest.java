@@ -34,6 +34,29 @@ class DialogueEnvelopeTest {
             "fixture-server", "fixture-world", "fixture-character", "fixture-agent");
 
     @Test
+    void skyBelongsOnlyToAnOverworldRequestWithTheOriginalAudience() {
+        JsonObject frame = DialogueEnvelope.request(REQUEST_ID, INVOCATION_ID,
+                event("live", "command", "sky=clear_dark"), CONVERSATION_ID, null, null);
+        assertFalse(frame.has("sky"));
+        for (String weather : List.of("clear", "rain", "thunder")) {
+            for (String light : List.of("bright", "dark")) {
+                frame.addProperty("sky", weather + "_" + light);
+                DialogueEnvelope.validateRequest(frame, PLAYER_ID, BINDING);
+            }
+        }
+        assertThrows(IllegalArgumentException.class, () -> DialogueEnvelope.validateRequest(frame, FIXTURE_PLAYER_ID, BINDING));
+        frame.getAsJsonObject("event").addProperty("dimension", "minecraft:the_nether");
+        assertThrows(IllegalArgumentException.class, () -> DialogueEnvelope.validateRequest(frame, PLAYER_ID, BINDING));
+        frame.getAsJsonObject("event").addProperty("dimension", "minecraft:overworld");
+        for (String invalid : List.of("clear", "snow_bright", "rain_dark\n", "clear_dark:other")) {
+            frame.addProperty("sky", invalid);
+            assertThrows(IllegalArgumentException.class, () -> DialogueEnvelope.validateRequest(frame, PLAYER_ID, BINDING));
+        }
+        frame.add("sky", new JsonObject());
+        assertThrows(IllegalArgumentException.class, () -> DialogueEnvelope.validateRequest(frame, PLAYER_ID, BINDING));
+    }
+
+    @Test
     void requestPreservesTheImmutableCaptureAndExactRequesterAudience() {
         AttributedEvent event = event("live", "followup", "Why?");
         JsonObject acknowledgement = DialogueEnvelope.acknowledgement(MESSAGE_ID, "I have your request.",

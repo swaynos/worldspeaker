@@ -157,9 +157,16 @@ public final class DialogueEnvelope {
 
     public static void validateRequest(JsonObject frame, String expectedPlayerId, ConfiguredBinding binding,
                                        long expectedPolicyRevision) {
-        requireFields(frame, Set.of("type", "protocol", "requestId", "invocationId", "serverId", "worldId", "characterId",
+        var fields = new java.util.HashSet<>(Set.of("type", "protocol", "requestId", "invocationId", "serverId", "worldId", "characterId",
                 "agentId", "abilityPolicyRevision", "event", "conversation", "replyAudience", "contextBatch", "contextStatus", "acknowledgement",
                 "progressContext"));
+        if (frame.has("sky")) {
+            fields.add("sky");
+            if (!"minecraft:overworld".equals(string(object(frame,"event"),"dimension")) ||
+                    !string(frame,"sky").matches("(clear|rain|thunder)_(bright|dark)"))
+                throw new IllegalArgumentException("Invalid sky observation");
+        }
+        requireFields(frame, fields);
         require(frame, "dialogue.request", expectedPlayerId, binding);
         JsonElement revision = frame.get("abilityPolicyRevision");
         if (!safeInteger(revision) || new BigDecimal(revision.getAsString()).longValueExact() != expectedPolicyRevision) {

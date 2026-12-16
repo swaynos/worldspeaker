@@ -682,6 +682,7 @@
             }
           ]
         },
+        "sky": {"enum":["clear_bright","clear_dark","rain_bright","rain_dark","thunder_bright","thunder_dark"]},
         "progressContext": {
           "type": "array",
           "maxItems": 1,
@@ -707,6 +708,7 @@
         }
       },
       "allOf": [
+        {"if":{"properties":{"sky":{}},"required":["sky"]},"then":{"properties":{"event":{"type":"object","properties":{"dimension":{"const":"minecraft:overworld"}}}}}},
         {
           "if": {
             "properties": {

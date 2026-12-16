@@ -34,6 +34,15 @@ export function observationTools(pending, ctx, validateDraft) {
       turn.observed = true;
       return {dimension:turn.dimension,asOf:'request_capture'};
     })];
+  if (turn.dimension === 'minecraft:overworld' && typeof turn.sky === 'string' &&
+      /^(clear|rain|thunder)_(bright|dark)$/u.test(turn.sky)) {
+    const [weather,light] = turn.sky.split('_');
+    tools.push(tool('worldspeaker_sky','Read global Overworld weather and outside brightness at dispatch. No local biome or shelter information.',()=>{
+      if (turn.skyRead) throw Error('Observation unavailable');
+      turn.skyRead = true;
+      return {weather,light,asOf:'request_dispatch'};
+    }));
+  }
   if (validateDraft) {
     const item={type:'string',maxLength:96,pattern:'^[a-z0-9_.-]+:[a-z0-9_./-]+$'};
     const count={type:'string',pattern:'^[1-9][0-9]{0,8}$'};
