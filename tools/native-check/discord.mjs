@@ -1,0 +1,62 @@
+import {setDiscordRuntime} from './node_modules/@openclaw/discord/dist/runtime-setter-api.js';
+import {createChannelIngressResolver} from 'openclaw/plugin-sdk/channel-ingress-runtime';
+setDiscordRuntime({channel:{inbound:{ingress:{createResolver:createChannelIngressResolver}}}});
+import {createDiscordNativeCommand} from './node_modules/@openclaw/discord/dist/runtime-api.js';
+import {createPluginCommandRuntime} from 'openclaw/plugin-sdk/plugin-command-runtime';
+import {d as scope} from './node_modules/openclaw/dist/gateway-request-scope-BKZgrQfW.mjs';
+import plugin from './node_modules/@worldspeaker/openclaw-channel/dist/native.mjs';
+import {pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFileSync,writeFileSync,chmodSync} from 'node:fs';
+
+import {join} from 'node:path';
+import {X509Certificate} from 'node:crypto';
+const source=process.env.WS_SOURCE;
+const {adminServer}=await import(pathToFileURL(join(source,'economy/src/admin.mjs')));
+const d=process.env.HOME,root=join(d,'fixture');
+assert.equal(process.env.OPENCLAW_CONFIG_PATH,join(d,'config.json'));
+assert.equal(process.versions.node,'24.22.1');
+const restricted=process.argv[2]==='restricted';
+execFileSync(process.execPath,[join(source,'economy/test/prepare-player-runtime.mjs'),root]);
+ const ssl=(...args)=>execFileSync('openssl',args,{cwd:d,stdio:'pipe'});
+ writeFileSync(join(d,'conf'),'[req]\ndistinguished_name=dn\n[dn]\n[ca]\nbasicConstraints=critical,CA:TRUE\n[leaf]\nsubjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\n');
+ ssl('req','-new','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=FixtureCA','-config','conf','-extensions','ca','-out','ca.pem','-keyout','ca.key');
+ for(const who of ['server','client']){
+  ssl('req','-new','-newkey','rsa:2048','-nodes','-subj',`/CN=${who}`,'-out',who+'.csr','-keyout',who+'.key');
+  ssl('x509','-req','-in',who+'.csr','-CA','ca.pem','-CAkey','ca.key','-set_serial',who==='server'?'1':'2','-days','1','-extfile','conf','-extensions','leaf','-out',who+'.pem');
+ }
+ const read=n=>readFileSync(join(d,n));
+ for(const n of ['client.key','client.pem','ca.pem'])chmodSync(join(d,n),0o600);
+ const server=adminServer(root,{cert:read('server.pem'),key:read('server.key'),ca:read('ca.pem'),clientFingerprint:new X509Certificate(read('client.pem')).fingerprint256});
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+try {
+ let requests=0;server.on('request',()=>requests++);
+const channel='123456789012345678',guild='234567890123456789',sender='345678901234567890';
+const other='523456789012345678',blocked='623456789012345678';let agentCalls=0;
+const cfg={channels:{discord:{enabled:true,groupPolicy:'allowlist',guilds:{[guild]:{channels:{[channel]:{allow:true,users:restricted?[sender,"723456789012345678"]:undefined},[other]:{allow:true},[blocked]:{enabled:false,allow:false}}}}}},agents:{entries:{admin:{workspace:process.env.HOME+'/admin'}}},bindings:[{agentId:'admin',match:{channel:'discord',accountId:'default'}}]};
+writeFileSync(process.env.OPENCLAW_CONFIG_PATH,JSON.stringify(cfg));
+const registry={commands:[],channels:[],plugins:[]};
+plugin.register({config:cfg,registrationMode:'full',pluginConfig:{administration:{account:'default',channel,identity:d,endpoint:`https://127.0.0.1:${server.address().port}/v1/economy`}},registerChannel(){},registerTool(){},registerCommand(command){registry.commands.push({command,pluginId:'worldspeaker',pluginName:'Worldspeaker'})}});
+await scope(registry,async()=>{
+ const command=createPluginCommandRuntime().listNativeCandidates('discord').find(c=>c.name==='wsadmin');console.log('candidate',command?.name);
+ const native=createDiscordNativeCommand({cfg,discordConfig:cfg.channels.discord,command,accountId:'default',sessionPrefix:'discord:slash',threadBindings:{getByThreadId(){},listBindings(){return []}},ephemeralDefault:true,dispatchReplyFromConfig(){agentCalls++;throw Error('unexpected agent dispatch')}});
+ const replies=[];let arg='inspect minecraft:diamond';
+ const interaction={id:'456789012345678901',client:{rest:{}},rawData:{channel_id:channel,member:{roles:[]}},user:{id:sender,username:'tester'},guild:{id:guild,name:'fixture'},channel:{id:channel,type:0,name:'admin'},options:{getString:()=>arg},async defer(){},async followUp(p){replies.push(p.content)},async reply(p){replies.push(p.content)},async editReply(p){replies.push(p.content)}};
+ assert.equal(createPluginCommandRuntime().listNativeCandidates('worldspeaker').some(c=>c.name==='wsadmin'),false);
+ async function invoke(id,user,body,expected,delta){
+  arg=body;const start=requests;replies.length=0;
+  interaction.id=String(BigInt(interaction.id)+1n);interaction.channel.id=id;interaction.rawData.channel_id=id;interaction.user.id=user;
+  await native.run(interaction);console.log('result',replies[0],requests-start);assert.equal(requests-start,delta);assert.equal(replies.length,1);assert.match(replies[0],expected);assert.equal(agentCalls,0);
+ }
+ await invoke(channel,sender,'inspect minecraft:diamond',/1 DE.*valued/,1);
+ if(restricted) await invoke(channel,"823456789012345678","prohibit minecraft:diamond",/not authorized|not allowed/i,0);
+ await invoke(other,sender,'prohibit minecraft:diamond',/Unavailable here/,0);
+ await invoke(blocked,sender,'prohibit minecraft:diamond',/not allowed|not authorized|disabled/i,0);
+ await invoke(channel,'723456789012345678','prohibit minecraft:diamond',/prohibited in both/,1);
+ await invoke(channel,sender,'inspect minecraft:diamond',/Offering: prohibited. Reward: prohibited/,1);
+ await invoke(channel,sender,'recalculate',/Recalculated saved inputs/,1);
+ console.log(`PASS ${process.argv[2]} no agent dispatch; no Worldspeaker command candidate`);
+});
+
+} finally { server.close(); }

@@ -31,3 +31,5 @@ Use fresh clones of the same revision. Remove the companion directory from the J
     (cd "$INSTALL" && python3 verify.py)
 
 Requires OpenSSL, Python 3, Node on PATH, and JAVA_HOME. Use only generated test identities; the harness starts a local gateway and scripted provider. Run npm run test:economy and gradle -PlocalDevelopment=true test --tests 'org.worldspeaker.economy.*' --tests '*OfferingConversationTest' from the full checkout after installing tools and generating contracts. Set WORLDSPEAKER_TEST_VOICE_JAR to the reviewed Voice Chat distribution; check test XML for skips. The Discord test uses synthetic command contexts, and the exchange tests use isolated containers, not player worlds.
+
+Run `sh tools/native-check/discord.sh` from the repository root after building the plugin. This installs the packaged command and stock Discord and OpenClaw 2026.12.4 in a temporary prefix. It exercises open and restricted guild-channel policies using synthetic interactions, a loopback mutual-TLS operator and disposable state. The registry scope import is internal to that pinned host build; review it on host upgrades. No Discord token is required.

@@ -27,8 +27,8 @@ test('Discord channel gate and private operator over mutual TLS',async t=>{
  let requests=0;server.on('request',()=>requests++);
  let command;const channel='123456789012345678';
  registerAdmin({pluginConfig:{administration:{channel,account:'default',identity:d,endpoint:`https://127.0.0.1:${server.address().port}/v1/economy`}},registerCommand:c=>command=c});
- const call=(args,changes={})=>command.handler({channel:'discord',channelId:'discord',accountId:'default',senderId:'100',isAuthorizedSender:false,from:`discord:channel:${channel}`,args,...changes});
- for(const change of [{channel:'worldspeaker'},{channelId:'worldspeaker'},{accountId:'other'},{from:'discord:channel:999'},{from:'discord:100'},{messageThreadId:'123'},{threadParentId:channel},{senderId:undefined},{gatewayClientScopes:[]}])assert.deepEqual(await call('prohibit minecraft:diamond',change),{text:'Unavailable here.'});
+ const call=(args,changes={})=>command.handler({channel:'discord',channelId:channel,accountId:'default',senderId:'100',isAuthorizedSender:true,from:`discord:channel:${channel}`,args,...changes});
+ for(const change of [{isAuthorizedSender:false},{isAuthorizedSender:undefined},{channelId:'discord'},{channel:'worldspeaker'},{channelId:'worldspeaker'},{accountId:'other'},{from:'discord:channel:999'},{from:'discord:100'},{messageThreadId:'123'},{threadParentId:channel},{senderId:undefined},{gatewayClientScopes:[]}])assert.deepEqual(await call('prohibit minecraft:diamond',change),{text:'Unavailable here.'});
  assert.equal(requests,0);
  const active=await inspectWorkspace(root);
  assert.match((await call('inspect minecraft:diamond')).text,/1 DE.*valued/);
