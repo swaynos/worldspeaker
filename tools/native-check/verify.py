@@ -4,7 +4,7 @@ def write(f,v):f.write_text(json.dumps(v))
 import time
 bin=P(shutil.which("node")).resolve().parent
 gateway_bin=P(os.environ.get('WORLDSPEAKER_GATEWAY_NODE',str(bin/'node'))).resolve()
-for executable,expected in [(bin/'node','24.22.1'),(gateway_bin,'24.22.0')]:
+for executable,expected in [(bin/'node','24.22.1'),(gateway_bin,'24.22.1')]:
  actual=subprocess.check_output([str(executable),'-p','process.versions.node'],text=True).strip()
  if actual!=expected:raise RuntimeError(f'Expected Node {expected}, got {actual}')
  print('PASS Node',actual,flush=True)

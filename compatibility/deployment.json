@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "deploymentId": "mc263-fabric-r01",
-  "manifestRevision": "mc263-native-02",
+  "manifestRevision": "mc263-native-03",
   "mod": {
     "id": "worldspeaker",
     "version": "0.1.0-dev.1"
@@ -43,7 +43,7 @@
   "openclaw": {
     "package": "openclaw",
     "version": "2026.12.4",
-    "node": "24.22.0",
+    "node": "24.22.1",
     "nodeRange": ">=24.16.0 <25 || >=26.1.0",
     "npm": "11.19.1",
     "pluginApiStability": "experimental"

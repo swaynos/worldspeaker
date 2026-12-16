@@ -54,7 +54,7 @@
     },
     "openclaw": {
       "type": "object", "additionalProperties": false, "required": ["package", "version", "node", "nodeRange", "npm", "pluginApiStability"],
-      "properties": { "package": { "const": "openclaw" }, "version": { "type": "string" }, "node": { "const": "24.22.0" }, "nodeRange": { "type": "string" }, "npm": { "type": "string" }, "pluginApiStability": { "const": "experimental" } }
+      "properties": { "package": { "const": "openclaw" }, "version": { "type": "string" }, "node": { "const": "24.22.1" }, "nodeRange": { "type": "string" }, "npm": { "type": "string" }, "pluginApiStability": { "const": "experimental" } }
     },
     "companion": {
       "type": "object", "additionalProperties": false, "required": ["package", "version", "protocol", "websocket", "typescript", "nodeTypes", "websocketTypes"],
