@@ -14,7 +14,7 @@ const rows = [
   ['Fabric Loom', deployment.buildDependencies.fabricLoom, 'Pinned build plugin'],
   ['Minecraft namespace', deployment.buildDependencies.minecraftNamespace, 'Server source and JAR namespace'],
   ['OpenClaw', `openclaw@${deployment.openclaw.version}`, 'Native channel API is experimental; exact host only'],
-  ['Node.js / npm', `${deployment.openclaw.node} / ${deployment.openclaw.npm}`, 'OpenClaw and Java startup-helper runtime; exact candidate'],
+  ['Node.js / npm', `${deployment.openclaw.node} / ${deployment.openclaw.npm}`, 'OpenClaw runtime; exact candidate'],
   ['Worldspeaker companion', `${deployment.companion.package}@${deployment.companion.version}`, 'Required native channel package'],
   ['WebSocket protocol', deployment.companion.protocol, 'Loopback listener; authenticated peer binding'],
 ];
@@ -148,7 +148,7 @@ closed without holding a Java startup thread in a blocking open. This describes
 implemented local-source checks; it is not a claim of deployed race-safety or
 qualification.
 
-Java startup requires the actual Node.js \`${deployment.openclaw.node}\`
+Java startup requires the actual Node.js \`${deployment.buildDependencies.helperNode}\`
 executable to be reachable from the trusted service-account \`PATH\`. The
 reader scans only absolute \`PATH\` entries, and the helper checks
 \`process.versions.node\` itself. If \`PATH\` is absent/unusable, the
@@ -201,7 +201,7 @@ CHAR-02 publication control. The separately named NO-GUIDANCE-CONTROL template
 is only a parser/peer-coherence control, not an active God persona or a workaround
 for deleting a configured reference. Any separately authorized preparation is
 manual and private, uses one exact bundle and separate credential on both peers,
-and requires a coordinated restart. Java requires actual Node.js \`${deployment.openclaw.node}\`
+and requires a coordinated restart. Java requires actual Node.js \`${deployment.buildDependencies.helperNode}\`
 on its trusted service \`PATH\`; a missing or wrong version fails closed.
 
 ## Conversation context and requester-only replies

@@ -57,6 +57,18 @@ class CompatibilityGateTest {
     }
 
     @Test
+    void helperNodeCannotAuthenticateAsCompanion() {
+        CompatibilityGate gate = new CompatibilityGate(binding());
+        gate.checkLocal(candidateRuntime());
+        PeerFacts peer = candidatePeer();
+        assertEquals("24.22.0", peer.nodeVersion());
+        PeerFacts wrong = new PeerFacts(peer.deploymentId(), peer.manifestSha256(), peer.protocol(),
+                peer.hostVersion(), "24.22.1", peer.companionVersion(), peer.serverId(), peer.worldId(),
+                peer.characterId(), peer.agentId());
+        assertEquals("WS-COMPAT-PEER-MISMATCH", gate.companionAuthenticated(wrong).reasonCode());
+    }
+
+    @Test
     void disconnectInvalidatesQueuedWorkByGeneration() {
         CompatibilityGate gate = new CompatibilityGate(binding());
         gate.checkLocal(candidateRuntime());

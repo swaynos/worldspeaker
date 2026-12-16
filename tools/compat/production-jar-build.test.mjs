@@ -134,7 +134,7 @@ test('unsupported pinned JDK version fails closed for the portable production ro
 
 test('unpinned Node is refused before production compilation', () => {
   const deployment = structuredClone(manifest);
-  deployment.openclaw.node = '0.0.0';
+  deployment.buildDependencies.helperNode = '0.0.0';
   expectFailure(build(fixture('wrong-node', { deployment }), ['assembleProductionJar', '--dry-run']),
     /WS-PRODUCTION-JAR-TOOL-MISMATCH: expected node 0\.0\.0/);
 });

@@ -1,6 +1,6 @@
 # Native candidate: independent builds
 
-Use the repository root. Both builds use the shared compatibility manifests, Unicode data, generators and tools/package-lock.json. Install Node 24.22.1 with npm. Run `npm ci --prefix tools --ignore-scripts --no-audit --no-fund` before either build. A cold build needs network access to package registries. Do not reuse generated output from a developer checkout.
+Use the repository root. Both builds use the shared compatibility manifests, Unicode data, generators and tools/package-lock.json. Use Node 24.22.1 with npm for Minecraft builds and the private-file helper. Run the companion with Node 24.22.0 and stock OpenClaw 2026.12.4. For the isolated check, keep 24.22.1 on PATH and export WORLDSPEAKER_GATEWAY_NODE as the absolute path to the 24.22.0 executable. Run `npm ci --prefix tools --ignore-scripts --no-audit --no-fund` before either build. A cold build needs network access to package registries. Do not reuse generated output from a developer checkout.
 
 ## Minecraft
 

@@ -385,7 +385,7 @@ def verifyProductionJarBuildEnvironment = {
     if (gradle.gradleVersion != deployment.buildDependencies.gradle) {
         throw new GradleException("WS-PRODUCTION-JAR-GRADLE-MISMATCH: expected Gradle ${deployment.buildDependencies.gradle}; observed ${gradle.gradleVersion}.")
     }
-    [['node', deployment.openclaw.node], ['npm', deployment.openclaw.npm]].each { tool ->
+    [['node', deployment.buildDependencies.helperNode], ['npm', deployment.openclaw.npm]].each { tool ->
         def stdout = new ByteArrayOutputStream()
         def result = executionServices.execOperations.exec {
             commandLine tool[0], '--version'

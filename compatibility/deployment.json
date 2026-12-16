@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "deploymentId": "mc263-fabric-r01",
-  "manifestRevision": "mc263-native-01",
+  "manifestRevision": "mc263-native-02",
   "mod": {
     "id": "worldspeaker",
     "version": "0.1.0-dev.1"
@@ -37,13 +37,14 @@
     "gradle": "9.8.2",
     "fabricLoom": "1.19.7",
     "minecraftNamespace": "official",
+    "helperNode": "24.22.1",
     "javaTestBom": "5.11.4"
   },
   "openclaw": {
     "package": "openclaw",
     "version": "2026.12.4",
-    "node": "24.22.1",
-    "nodeRange": ">=24.22.1 <25 || >=26.12.1",
+    "node": "24.22.0",
+    "nodeRange": ">=24.16.0 <25 || >=26.1.0",
     "npm": "11.19.1",
     "pluginApiStability": "experimental"
   },

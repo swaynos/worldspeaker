@@ -18,7 +18,7 @@ async function startAccount(c){
  const {binding,companion,server,bearerSecret,configSetSha256,abilityPolicy}=loaded;
  const card=await loadCard(c.account.characterCard,binding.characterId,server.characterDisplayName);
  const host=await installedOpenClawVersion(), version=await installedCompanionVersion();
- if(host!==DEPLOYMENT.hostVersion||version!==DEPLOYMENT.companionVersion||loaded.personaFile||abortSignal.aborted)throw Error('Unsupported native configuration');
+ if(process.versions.node!==DEPLOYMENT.nodeVersion||host!==DEPLOYMENT.hostVersion||version!==DEPLOYMENT.companionVersion||loaded.personaFile||abortSignal.aborted)throw Error('Unsupported native configuration');
  const transport=new WorldspeakerTransport({...companion,enabled:true,serverEndpoint:server.endpoint,binding,bearerSecret,configSetSha256,abilityPolicy,configurationHandshakeVersion:1},host,version,
  async (request,sendFinal,isLive,discovery,authority)=>{
   const {event}=request,player=event.playerId,messageId=event.eventId;

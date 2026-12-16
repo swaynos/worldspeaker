@@ -31,11 +31,11 @@ test('current requirements match the implemented bounded Node descriptor reader'
   const java = readFileSync(javaPath, 'utf8');
   const helper = readFileSync(helperPath, 'utf8');
   const javaTests = readFileSync(javaTestPath, 'utf8');
-  const generatedNode = JSON.parse(readFileSync(join(root, 'compatibility/deployment.json'), 'utf8')).openclaw.node;
+  const generatedNode = JSON.parse(readFileSync(join(root, 'compatibility/deployment.json'), 'utf8')).buildDependencies.helperNode;
   const currentGuidance = [architecture, decisions];
 
   for (const claim of [
-    'OpenClaw and Java startup-helper runtime; exact candidate',
+    'OpenClaw runtime; exact candidate',
     'Java reads bootstrap, bundle, and credential references through the packaged Node descriptor helper.',
     'The helper is size-bounded and SHA-256 checked against the embedded pin before use;',
     'caps its request at 4,096 bytes, applies a two-second helper-exchange deadline',
@@ -52,7 +52,7 @@ test('current requirements match the implemented bounded Node descriptor reader'
     assert.ok(normalized(requirements).includes(normalized(claim)), `generated guide is missing claim: ${claim}`);
   }
 
-  const templateNodeRequirement = 'Java startup requires the actual Node.js `${deployment.openclaw.node}` executable to be reachable from the trusted service-account `PATH`.';
+  const templateNodeRequirement = 'Java startup requires the actual Node.js `${deployment.buildDependencies.helperNode}` executable to be reachable from the trusted service-account `PATH`.';
   const outputNodeRequirement = `Java startup requires the actual Node.js \`${generatedNode}\` executable to be reachable from the trusted service-account \`PATH\`.`;
   assert.ok(normalized(generator).includes(normalized(templateNodeRequirement)));
   assert.ok(normalized(requirements).includes(normalized(outputNodeRequirement)));
