@@ -21,6 +21,9 @@ public final class OfferingExchange {
             this.selection = selection;
         }
         public Terms terms() { return terms; }
+        public boolean current(OfferingConversation.Access access, String catalogue) {
+            return selection.current(access, catalogue);
+        }
         boolean current(OfferingConversation.Access access, Object source, String catalogue) {
             return selection.binds(source) && selection.current(access, catalogue);
         }

@@ -2,6 +2,8 @@ package org.worldspeaker.bootstrap;
 
 import org.worldspeaker.economy.WorldOfferingRepository;
 import org.worldspeaker.economy.ExchangeJournal;
+import org.worldspeaker.economy.ExchangeLane;
+import org.worldspeaker.economy.OfferingExchange;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -95,7 +97,70 @@ public final class OfferingConversation implements AutoCloseable {
     private final Access access;
     private final Map<UUID, Session> sessions = new HashMap<>();
     private boolean closed;
-    public OfferingConversation(Access access) { this.access = java.util.Objects.requireNonNull(access); }
+    private final ExchangeLane lane;
+    private record Quote(Context actor, OfferingExchange.Agreement agreement, long sent,
+                         Consumer<OfferingExchange.Agreement> accepted) {}
+    private final Map<UUID, Quote> quotes = new HashMap<>();
+    public OfferingConversation(Access access) { this(access, null); }
+    public OfferingConversation(Access access, ExchangeLane lane) {
+        this.access = java.util.Objects.requireNonNull(access);
+        this.lane = lane;
+    }
+
+    /** Server-only entry for terms already validated by the policy owner. No model text is executable. */
+    public boolean offer(Context actor, String catalogue, String payment, String reward,
+                         Publisher publisher, Consumer<OfferingExchange.Agreement> accepted) {
+        if (closed || lane == null || quotes.size() >= MAX_SESSIONS || actor == null ||
+                payment == null || reward == null || payment.length() > 100 || reward.length() > 100) return false;
+        var agreement = OfferingExchange.propose(this, actor, catalogue, UUID.randomUUID(),
+                System.currentTimeMillis() + 30000, payment, reward);
+        if (agreement == null) return false;
+        var t = agreement.terms();
+        var proposal = new Quote(actor, agreement, Long.MIN_VALUE, accepted);
+        quotes.put(t.player(), proposal);
+        boolean queued = lane.submit(new ExchangeLane.Request(ExchangeLane.Action.PROPOSE,t,t.player(),null,null,null), result -> {
+            if (!quotes.remove(t.player(), proposal) || closed || result == null ||
+                    result.entry().stage() != ExchangeJournal.Stage.PROPOSED || !actor.same(access.current(t.player())) ||
+                    !agreement.current(access,catalogue) || System.currentTimeMillis() >= t.expiresAt()) return;
+            String prompt = "From " + t.repository() + " in " + t.world() + ": pay " + t.payment() +
+                    "; receive " + t.reward() + ". Use /worldspeaker ask accept exchange " + t.transaction() +
+                    " or /worldspeaker ask cancel exchange " + t.transaction();
+            if (publisher.send(prompt)) quotes.put(t.player(), new Quote(actor,agreement,access.now(),accepted));
+        });
+        if (!queued) quotes.remove(t.player(), proposal);
+        return queued;
+    }
+    private static boolean exchangeCommand(String text, String name) {
+        return text != null && (text.startsWith(name + ", accept exchange ") || text.startsWith(name + ", cancel exchange "));
+    }
+    private void decide(Context actor, String text, String name, InteractionIngress.Captured receipt, Publisher publisher) {
+        UUID id = actor.source.playerId();
+        Quote quote = quotes.get(id);
+        if (quote == null || quote.sent == Long.MIN_VALUE || !actor.same(quote.actor) ||
+                !actor.source.authenticatedPlayer() || receipt.origin() != InteractionIngress.Origin.COMMAND ||
+                receipt.provenance() != InteractionIngress.CaptureProvenance.LIVE_PACKET || receipt.handoffCapacityRejected() ||
+                !receipt.receiptMatches(actor.source.connection()) || receipt.capturedAtNanos() < quote.sent ||
+                receipt.capturedAtNanos() - quote.sent >= WINDOW_NANOS) return;
+        var t = quote.agreement.terms();
+        boolean cancel = text.equals(name + ", cancel exchange " + t.transaction());
+        if (!cancel && !text.equals(name + ", accept exchange " + t.transaction())) return;
+        quotes.remove(id);
+        if (!cancel && !quote.agreement.current(access,t.catalogueHash())) return;
+        var action = cancel ? ExchangeLane.Action.CANCEL : ExchangeLane.Action.ACCEPT;
+        boolean queued = lane.submit(new ExchangeLane.Request(action,t,id,receipt.eventId(),null,null), result -> {
+            if (closed || !actor.same(access.current(id)) || result == null) return;
+            if (cancel && result.entry().stage() == ExchangeJournal.Stage.CANCELLED) {
+                publisher.send("Exchange cancelled. Nothing was taken.");
+            } else if (!cancel && result.entry().stage() == ExchangeJournal.Stage.ACCEPTED &&
+                    receipt.eventId().equals(result.entry().consentEvent())) {
+                access.verify(t.catalogueHash(), verified -> {
+                    if (!closed && verified.status().equals("VALUED") && System.currentTimeMillis() < t.expiresAt() &&
+                            quote.agreement.current(access, verified.context())) quote.accepted.accept(quote.agreement);
+                });
+            }
+        });
+        if (!queued) publisher.send("Exchange unavailable. No effect was authorized.");
+    }
 
     /** Recognition is explicit whole-turn grammar; never a substring 'trade' trigger or universal NLU claim. */
     public static Turn parse(String text, String displayName, List<String> aliases, boolean addressed) {
@@ -147,6 +212,7 @@ public final class OfferingConversation implements AutoCloseable {
         return s.answerId == null ? null : new Anchor(s.id, s.answerId);
     }
     public boolean handles(Context context, String text, boolean addressed, String name, List<String> aliases) {
+        if (addressed && exchangeCommand(text,name)) return true;
         Turn turn = parse(text, name, aliases, addressed);
         if (addressed && turn == Turn.BEGIN) return true;
         if (context != null && turn == Turn.UNRELATED) { invalidate(context.source.playerId()); return false; }
@@ -158,6 +224,7 @@ public final class OfferingConversation implements AutoCloseable {
         long age = access.now() - capture.capturedAtNanos();
         if (age < 0 || age >= WINDOW_NANOS) { invalidate(context.source.playerId()); return; }
         UUID player = context.source.playerId();
+        if (addressed && exchangeCommand(text,name)) { decide(context,text,name,capture,publisher); return; }
         Turn turn = parse(text, name, aliases, addressed);
         if (turn == Turn.CANCEL) pending.remove(player);
         Session s = live(context, capture.capturedAtNanos(), access.now());
@@ -249,6 +316,9 @@ public final class OfferingConversation implements AutoCloseable {
     /** Cancellation is bound to the authenticated actor/actual viewer, never a claimed UUID alone. */
     public void invalidateSource(InteractionIngress.SourceFacts source) {
         if (source == null || !source.authenticatedPlayer()) return;
+        Quote quote = quotes.get(source.playerId());
+        if (quote != null && quote.actor.source.connection() == source.connection() &&
+                quote.actor.source.player() == source.player()) quotes.remove(source.playerId());
         Pending candidate = pending.get(source.playerId());
         if (candidate != null && candidate.offering.context.source.player() == source.player() &&
                 candidate.offering.context.source.connection() == source.connection()) pending.remove(source.playerId());
@@ -261,12 +331,13 @@ public final class OfferingConversation implements AutoCloseable {
     public void otherPublication(InteractionIngress.SourceFacts viewer, FirstReplyScheduler.PublicationResult result) {
         if (result != FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT) invalidateSource(viewer);
     }
-    public void invalidate(UUID player) { pending.remove(player); sessions.remove(player); }
+    public void invalidate(UUID player) { quotes.remove(player); pending.remove(player); sessions.remove(player); }
     public void tick() {
         if (closed) return;
         access.tick();
+        quotes.values().removeIf(q -> System.currentTimeMillis() >= q.agreement.terms().expiresAt());
         pending.values().removeIf(p -> access.now() - p.opened >= WINDOW_NANOS);
         for (Session s : List.copyOf(sessions.values())) live(s.context, access.now(), access.now());
     }
-    @Override public void close() { closed = true; pending.clear(); sessions.clear(); access.close(); }
+    @Override public void close() { closed = true; quotes.clear(); pending.clear(); sessions.clear(); access.close(); }
 }

@@ -40,6 +40,12 @@ public final class ServerServices {
     private volatile CompatibilityGate gate;
     private volatile BoundCompanionClient companion;
     private volatile SmokeConversation conversation;
+    private org.worldspeaker.economy.ExchangeLane exchanges;
+    synchronized void startExchanges() {
+        String path = System.getProperty("worldspeaker.exchange.root");
+        if (active.get() && exchanges == null && path != null && !path.isBlank())
+            exchanges = new org.worldspeaker.economy.ExchangeLane(path);
+    }
     private org.worldspeaker.bootstrap.OfferingConversation offerings;
 
     public ServerServices(Path configPath, Object serverIdentity) {
@@ -110,7 +116,7 @@ public final class ServerServices {
     public synchronized org.worldspeaker.bootstrap.OfferingConversation offerings(net.minecraft.server.MinecraftServer server) {
         if (!active.get() || !ownsServer(server)) return null;
         if (offerings == null) offerings = new org.worldspeaker.bootstrap.OfferingConversation(
-                new org.worldspeaker.economy.MinecraftOfferingAccess(this, server));
+                new org.worldspeaker.economy.MinecraftOfferingAccess(this, server), exchanges);
         return offerings;
     }
     public synchronized void invalidateOffering(java.util.UUID playerId) { if (offerings != null) offerings.invalidate(playerId); }
@@ -120,7 +126,11 @@ public final class ServerServices {
     public synchronized void invalidateOfferingSource(org.worldspeaker.bootstrap.InteractionIngress.SourceFacts source) {
         if (offerings != null) offerings.invalidateSource(source);
     }
-    public synchronized void tickOfferings() { if (offerings != null) offerings.tick(); }
+    public synchronized void tickOfferings() {
+        if (!active.get()) return;
+        if (exchanges != null) exchanges.tick();
+        if (offerings != null) offerings.tick();
+    }
 
 
     public synchronized boolean setInitialGate(CompatibilityGate gate) {
@@ -159,6 +169,7 @@ public final class ServerServices {
     public void retire() {
         synchronized (this) {
             if (!active.compareAndSet(true, false)) return;
+            if (exchanges != null) exchanges.close();
         }
         mailbox.clearAll();
         configIo.shutdown();

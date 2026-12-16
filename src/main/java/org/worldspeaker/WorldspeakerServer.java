@@ -418,6 +418,7 @@ public final class WorldspeakerServer implements ModInitializer {
             throw failure;
         }
         activateServices(services);
+        services.startExchanges();
         if (CompatibilityGate.isLocalDevelopmentOverrideActive()) {
             logWarning(services, "WS-LOCAL-DEV-OVERRIDE: local-development override enabled (evidence profile P1; relaxed checks: java.vendor/java.runtime.version, online-mode authentication); never qualifies for P2 or release.");
         } else if (CompatibilityGate.isLocalDevelopmentOverrideRequested()) {
