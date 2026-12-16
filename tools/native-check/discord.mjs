@@ -55,7 +55,17 @@ await scope(registry,async()=>{
  await invoke(blocked,sender,'prohibit minecraft:diamond',/not allowed|not authorized|disabled/i,0);
  await invoke(channel,'723456789012345678','prohibit minecraft:diamond',/prohibited in both/,1);
  await invoke(channel,sender,'inspect minecraft:diamond',/Offering: prohibited. Reward: prohibited/,1);
- await invoke(channel,sender,'recalculate',/Recalculated saved inputs/,1);
+ await invoke(channel,sender,'recalculate',/Historical only\./,1);
+ const previous=replies[0].match(/inputs: ([a-f0-9]{64})/)[1];
+ await invoke(other,sender,'refresh',/Unavailable here/,0);
+ await invoke(channel,sender,'refresh',/^Built [a-f0-9]{64}\./,1);
+ const draft=replies[0].split(' ')[1].slice(0,-1);
+ assert.notEqual(draft,previous);
+ if(restricted) await invoke(channel,'823456789012345678','activate '+draft,/not authorized|not allowed/i,0);
+ await invoke(channel,sender,'activate '+previous,/Outcome unverified/,1);
+ await invoke(channel,sender,'activate '+draft,new RegExp('^Active '+draft),1);
+ await invoke(channel,sender,'recalculate',new RegExp(draft+'[.] Current[.]'),1);
+ await invoke(channel,sender,'inspect minecraft:diamond',/Offering: prohibited. Reward: prohibited/,1);
  console.log(`PASS ${process.argv[2]} no agent dispatch; no Worldspeaker command candidate`);
 });
 

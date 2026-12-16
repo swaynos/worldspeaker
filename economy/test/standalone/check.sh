@@ -12,7 +12,13 @@ cleanup() { compose down -v; rm -rf -- "$work"; }
 trap cleanup EXIT
 cd "$work"
 mkdir identity
-"$WS_NODE/bin/node" "$source_dir/prepare-player-runtime.mjs" "$WS_ROOT"
+if [[ -n ${WS_TEST_SNAPSHOT:-} ]]; then
+  mkdir "$WS_ROOT"
+  cp -R "$source_dir/../config" "$WS_ROOT/config"
+  cp "$WS_TEST_SNAPSHOT" "$WS_ROOT/snapshot.json"
+else
+  "$WS_NODE/bin/node" "$source_dir/prepare-player-runtime.mjs" "$WS_ROOT"
+fi
 policy="$WS_ROOT/config/exchange/policy.json"
 cp -p "$policy" original
 openssl req -new -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=TestCA -out ca.pem -keyout ca.key 2>/dev/null

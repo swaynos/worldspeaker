@@ -1,9 +1,20 @@
 import {createServer} from 'node:https';
 import {createHash} from 'node:crypto';
 import {prepareRuntimeRoot,loadOperatorConfig,readSnapshot,replaceExchangePolicy} from './config.mjs';
-import {assessWorkspace,inspectWorkspace,replaySavedInput} from './operator.mjs';
+import {activateWorkspace,buildWorkspace,assessWorkspace,inspectWorkspace,replaySavedInput} from './operator.mjs';
 
 async function execute(root, command) {
+  if (command === 'refresh') {
+    const draft = await buildWorkspace(root);
+    return `Built ${draft.hash}. ${draft.entryCount} entries. Active selection unchanged.`;
+  }
+  const activation = /^activate ([a-f0-9]{64})$/u.exec(command);
+  if (activation) {
+    await activateWorkspace(root,activation[1]);
+    const selected = await inspectWorkspace(root);
+    if (!selected.active || selected.stale || selected.hash !== activation[1]) throw Error('unverified');
+    return `Active ${selected.hash}.`;
+  }
   const view = await inspectWorkspace(root);
   if (!view.active) throw Error('inactive');
   if (command === 'recalculate') {

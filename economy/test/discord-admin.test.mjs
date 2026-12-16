@@ -40,4 +40,13 @@ test('Discord channel gate and private operator over mutual TLS',async t=>{
  const rules=JSON.parse(readFileSync(join(root,'config/exchange/policy.json'))).prohibitions;
  assert.equal(rules.length,2);assert.equal(rules[0].targets.items.length,4);
  assert.match((await call('inspect minecraft:diamond')).text,/Offering: prohibited. Reward: prohibited/);
+ const before=requests;
+ for(const args of ['refresh','activate '+active.hash])assert.deepEqual(await call(args,{isAuthorizedSender:false}),{text:'Unavailable here.'});
+ assert.equal(requests,before);
+ const draft=(await call('refresh')).text.match(/^Built ([a-f0-9]{64})\./)[1];
+ assert.notEqual(draft,active.hash);
+ assert.equal((await inspectWorkspace(root)).hash,active.hash);
+ assert.match((await call('activate '+active.hash)).text,/Outcome unverified/);
+ assert.equal((await call('activate '+draft)).text,`Active ${draft}.`);
+ assert.match((await call('inspect minecraft:diamond')).text,/Offering: prohibited. Reward: prohibited/);
 });

@@ -1,7 +1,7 @@
 import {lstat,readFile,realpath} from 'node:fs/promises';
 import {join} from 'node:path';
 import {adminServer} from '../src/admin.mjs';
-import {inspectWorkspace} from '../src/operator.mjs';
+import {workspaceStatus} from '../src/operator.mjs';
 
 process.umask(0o077);
 const identity='/identity', root='/workspace';
@@ -16,7 +16,9 @@ async function start(){
   await check(identity,true);await check(root,true);
   const [ca,cert,key,pin]=await Promise.all(['ca.pem','server.pem','server.key','client.sha256'].map(read));
   const clientFingerprint=pin.toString().trim();
-  if(!/^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(clientFingerprint)||!(await inspectWorkspace(root)).active)throw Error('inactive');
+  if(!/^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(clientFingerprint))throw Error('pin');
+  // Permit first build on a valid workspace. Drafts never authorize assessments.
+  await workspaceStatus(root);
   const server=adminServer(root,{ca,cert,key,clientFingerprint});
   server.on('error',()=>{console.error('admin listener unavailable');process.exit(1);});
   server.listen(9443,'0.0.0.0',()=>console.log('admin ready'));
