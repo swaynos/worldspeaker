@@ -1,0 +1,20 @@
+services:
+  admin:
+    image: ${WS_IMAGE:?immutable local image required}
+    pull_policy: never
+    user: "${WS_UID:?}:${WS_GID:?}"
+    entrypoint: ["/runtime/bin/node", "/app/deploy/start.mjs"]
+    command: []
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      disable: true
+    stop_grace_period: 25s
+    ports:
+      - "${WS_BIND:?private host IP required}:${WS_PORT:?}:9443/tcp"
+    volumes:
+      - "${WS_NODE:?}:/runtime:ro"
+      - "${WS_APP:?}:/app:ro"
+      - "${WS_IDENTITY:?}:/identity:ro"
+      - "${WS_ROOT:?}:/workspace:rw"
