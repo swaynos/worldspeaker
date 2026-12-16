@@ -134,7 +134,19 @@ export type DialogueCancelFrame = Readonly<{
   playerId: string;
 }>;
 
+export type NegotiationDraft = Readonly<{
+  intent: 'propose' | 'counter'; payment: string; paymentCount: string; reward: string; rewardCount: string;
+}>;
+export function validateDraft(value: unknown): NegotiationDraft {
+  const d = exactRecord(value, ['intent','payment','paymentCount','reward','rewardCount']);
+  const item = (x: unknown) => typeof x === 'string' && x.length <= 96 && /^[a-z0-9_.-]+:[a-z0-9_./-]+$/u.test(x);
+  const count = (x: unknown) => typeof x === 'string' && /^[1-9][0-9]{0,8}$/u.test(x);
+  if ((d.intent !== 'propose' && d.intent !== 'counter') || !item(d.payment) || !item(d.reward) ||
+      !count(d.paymentCount) || !count(d.rewardCount)) throw new ProtocolRejectionError('invalid negotiation draft');
+  return Object.freeze({...d}) as NegotiationDraft;
+}
 export type DialogueMessage = Readonly<{
+  draft?: NegotiationDraft;
   type: 'dialogue.message';
   protocol: string;
   messageId: string;
@@ -393,7 +405,9 @@ export function validateDialogueResponse(value: unknown, request: DialogueReques
   const type = (value as Record<string, unknown>).type;
   const fields = type === 'dialogue.message' ? DIALOGUE_MESSAGE_FIELDS : type === 'dialogue.failure' ? DIALOGUE_FAILURE_FIELDS : null;
   if (!fields) throw new ProtocolRejectionError('unsupported dialogue response');
-  const frame = exactRecord(value, fields);
+  const drafted = type === 'dialogue.message' && Object.hasOwn(value,'draft');
+  const frame = exactRecord(value, drafted ? [...fields,'draft'] : fields);
+  if (drafted) validateDraft(frame.draft);
   if (!isUuid(frame.requestId) || !isUuid(frame.invocationId) || !isBindingString(frame.characterId) ||
       frame.protocol !== DEPLOYMENT.protocol || frame.requestId !== request.requestId || frame.invocationId !== request.invocationId ||
       frame.characterId !== request.characterId || !frame.replyAudience || !sameRecord(frame.replyAudience, AUDIENCE_FIELDS) ||

@@ -22,6 +22,27 @@ class AttentionBufferTest {
     private static final ConfiguredBinding BINDING = new ConfiguredBinding("server", "world", "character", "agent");
 
     @Test
+    void authenticatedPlayersDoNotShareEventsOrRetainDepartedSelections() {
+        var buffer = new AttentionBuffer(policy(16, 8192, 32, 8, 30), Set.of(), BINDING, EPOCH, true);
+        var kind = AttentionPolicy.Subscription.PLAYER_CONNECTION;
+        assertTrue(buffer.capture(A, kind, 0, () -> eventAt(A, 1, 0)));
+        assertTrue(buffer.capture(B, kind, 0, () -> eventAt(B, 2, 0)));
+        var old = buffer.select(A, 0, 8, 8192);
+        assertEquals(List.of(A), old.events().stream().map(AttentionEvent::playerId).toList());
+        buffer.clearPlayer(A);
+        assertTrue(buffer.select(A, 1, 8, 8192).events().isEmpty());
+        assertTrue(buffer.capture(A, kind, 2, () -> eventAt(A, 3, 2)));
+        buffer.commit(old);
+        assertEquals(1, buffer.select(A, 3, 8, 8192).events().size());
+        assertEquals(List.of(B), buffer.select(B, 3, 8, 8192).events().stream().map(AttentionEvent::playerId).toList());
+        for (int i=0; i<30; i++) buffer.recordFrameLoss(new UUID(1, i));
+        var next = new UUID(2, 1);
+        assertFalse(buffer.capture(next, kind, 4, () -> event(next, 4)));
+        buffer.clearPlayer(A);
+        assertTrue(buffer.capture(next, kind, 5, () -> event(next, 4)));
+    }
+
+    @Test
     void disabledAndOutOfScopeCaptureDoNotAllocatePayloads() {
         AttentionBuffer disabled = new AttentionBuffer(AttentionPolicy.disabled(), Set.of(A), BINDING, EPOCH);
         AtomicInteger factoryCalls = new AtomicInteger();

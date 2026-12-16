@@ -12,6 +12,7 @@ import java.util.UUID;
 public final class PlayerFreshness {
     public static final int MAX_PLAYERS = 32;
 
+    private final boolean allAuthenticated;
     private final Set<UUID> allowedPlayers;
     private final Object serviceEpoch;
     private final long serviceGeneration;
@@ -20,6 +21,11 @@ public final class PlayerFreshness {
 
     public PlayerFreshness(Set<UUID> allowedPlayers, Object serviceEpoch, long serviceGeneration,
                            ConfiguredBinding binding) {
+        this(allowedPlayers, serviceEpoch, serviceGeneration, binding, false);
+    }
+    PlayerFreshness(Set<UUID> allowedPlayers, Object serviceEpoch, long serviceGeneration,
+                    ConfiguredBinding binding, boolean allAuthenticated) {
+        this.allAuthenticated = allAuthenticated;
         if (allowedPlayers == null || allowedPlayers.size() > MAX_PLAYERS ||
                 allowedPlayers.stream().anyMatch(java.util.Objects::isNull) || serviceEpoch == null ||
                 serviceGeneration < 0 || binding == null || !binding.isComplete()) {
@@ -31,7 +37,7 @@ public final class PlayerFreshness {
         this.binding = binding;
     }
 
-    public boolean isScoped(UUID playerId) { return playerId != null && allowedPlayers.contains(playerId); }
+    public boolean isScoped(UUID playerId) { return playerId != null && (allAuthenticated || allowedPlayers.contains(playerId)); }
 
     public List<UUID> playerIds() { return List.copyOf(slots.keySet()); }
 
@@ -93,6 +99,7 @@ public final class PlayerFreshness {
         slot.dimension = null;
         slot.alive = false;
         slot.departed = true;
+        if (allAuthenticated) slots.remove(playerId);
         return true;
     }
 

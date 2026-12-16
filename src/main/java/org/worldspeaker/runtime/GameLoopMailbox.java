@@ -308,10 +308,26 @@ public final class GameLoopMailbox {
     }
 
     /** Contains wire values only; no server/player/world object crosses from a worker. */
+    public record NegotiationDraft(String intent, String payment, String paymentCount, String reward, String rewardCount) {
+        public NegotiationDraft {
+            if (!("propose".equals(intent) || "counter".equals(intent)) ||
+                    !item(payment) || !item(reward) || !paymentCount.matches("[1-9][0-9]{0,8}") ||
+                    !rewardCount.matches("[1-9][0-9]{0,8}")) throw new IllegalArgumentException("Invalid draft");
+        }
+        private static boolean item(String id) {
+            return id.length() <= 96 && id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+");
+        }
+    }
+
     public record TerminalFrame(String requestId, String invocationId, String characterId,
                                 String audiencePlayerId, String messageId,
-                                String kind, String text, long serviceGeneration, long receivedAtNanos) {
+                                String kind, String text, long serviceGeneration, long receivedAtNanos, NegotiationDraft draft) {
+        public TerminalFrame(String requestId, String invocationId, String characterId, String audiencePlayerId,
+                             String messageId, String kind, String text, long serviceGeneration, long receivedAtNanos) {
+            this(requestId, invocationId, characterId, audiencePlayerId, messageId, kind, text, serviceGeneration, receivedAtNanos, null);
+        }
         public TerminalFrame {
+            if (draft != null && !"answer".equals(kind)) throw new IllegalArgumentException("Draft requires answer");
             Objects.requireNonNull(requestId);
             Objects.requireNonNull(invocationId);
             Objects.requireNonNull(characterId);
@@ -331,7 +347,7 @@ public final class GameLoopMailbox {
             return requestId.equals(other.requestId) && invocationId.equals(other.invocationId) &&
                     characterId.equals(other.characterId) && audiencePlayerId.equals(other.audiencePlayerId) &&
                     serviceGeneration == other.serviceGeneration && messageId.equals(other.messageId) &&
-                    kind.equals(other.kind) && text.equals(other.text);
+                    kind.equals(other.kind) && text.equals(other.text) && Objects.equals(draft,other.draft);
         }
 
         private boolean isWellFormed() {

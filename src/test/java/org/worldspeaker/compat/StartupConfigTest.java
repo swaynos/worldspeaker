@@ -33,6 +33,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class StartupConfigTest {
     @TempDir Path temporaryDirectory;
 
+    @Test void explicitAuthenticatedScopeIsConversationOnly() throws Exception {
+        Path bootstrap = StartupConfigTestFiles.createPrivate(temporaryDirectory, Map.of());
+        Path path = bundlePath(bootstrap);
+        var bundle = parsedBundle(path);
+        var server = bundle.getAsJsonObject("server");
+        server.add("conversationAllowedPlayers", new JsonArray());
+        server.addProperty("allAuthenticatedPlayers", true);
+        writeBundle(path, new Gson().toJson(bundle).getBytes(StandardCharsets.UTF_8));
+        var policy = StartupConfig.load(bootstrap).serverConfig().interactionPolicy();
+        assertTrue(policy.allows(UUID.randomUUID(), InteractionPolicy.CONVERSE_PERMISSION));
+        assertFalse(policy.allows(null, InteractionPolicy.CONVERSE_PERMISSION));
+        assertFalse(policy.allows(UUID.randomUUID(), "worldspeaker.admin"));
+        server.getAsJsonArray("conversationAllowedPlayers").add(UUID.randomUUID().toString());
+        writeBundle(path, new Gson().toJson(bundle).getBytes(StandardCharsets.UTF_8));
+        assertThrows(IOException.class, () -> StartupConfig.load(bootstrap));
+    }
+
     @Test
     void progressCorpusUsesActualPrivateStartupAdmissionAndExactTemplates() throws Exception {
         JsonObject corpus = JsonParser.parseString(Files.readString(Path.of("compatibility/progress-policy-v1-corpus.json"))).getAsJsonObject();

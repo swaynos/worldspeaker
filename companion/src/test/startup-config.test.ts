@@ -15,7 +15,7 @@ import {
 import { isValidAcknowledgementTemplate } from '../acknowledgement-template.js';
 import { isSafePublicText } from '../protocol-text.js';
 import { isValidEndpointSyntax } from '../endpoint-syntax.js';
-import { loadStartupConfig, StartupConfigError, type StartupConfigSnapshot } from '../startup-config.js';
+import { conversationScopeAllows, loadStartupConfig, StartupConfigError, type StartupConfigSnapshot } from '../startup-config.js';
 import { parseAbilityPolicy } from '../ability-policy.js';
 
 type Fixture = Readonly<{ name: string; bundle: Record<string, any> }>;
@@ -740,3 +740,22 @@ function compileStartupSchema() {
   });
   return ajv.compile(schema);
 }
+
+test('authenticated scope agrees across schema, private startup and native ingress', async () => {
+  const validate = compileStartupSchema();
+  const a = '11111111-1111-4111-8111-111111111111', b = '22222222-2222-4222-8222-222222222222';
+  for (const [ids, all, expected] of [[[], true, [true,true]], [[a], undefined, [true,false]],
+      [[], undefined, [false,false]], [[a], true, null], [[], false, null], [[], 'true', null]] as const) {
+    const source = structuredClone(fixtures.valid[0]!.bundle);
+    source.server.conversationAllowedPlayers = ids;
+    if (all !== undefined) source.server.allAuthenticatedPlayers = all;
+    assert.equal(validate(source), expected !== null, JSON.stringify(validate.errors));
+    const fixture = await writeBundleFiles(source, randomBytes(32).toString('base64url'));
+    try {
+      if (!expected) { await assert.rejects(loadStartupConfig(fixture.configFile)); continue; }
+      const {server} = await loadStartupConfig(fixture.configFile);
+      assert.deepEqual([a,b].map(id => conversationScopeAllows(server,id)), expected);
+      assert.equal(conversationScopeAllows(server,'*'), false);
+    } finally { await rm(fixture.directory, {recursive:true,force:true}); }
+  }
+});

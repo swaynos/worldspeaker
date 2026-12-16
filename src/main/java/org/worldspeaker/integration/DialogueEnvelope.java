@@ -317,14 +317,14 @@ public final class DialogueEnvelope {
             throw new IllegalArgumentException("response does not match the retained request audience");
         }
         if ("dialogue.message".equals(type)) {
-            requireFields(frame, MESSAGE_FIELDS);
+
             if (!"answer".equals(string(frame, "kind"))) throw new IllegalArgumentException("unsupported answer kind");
             String messageId = string(frame, "messageId");
             requireUuid(messageId);
             String text = string(frame, "text");
             if (!VanillaDialogue.isRenderableAnswerBody(text)) throw new IllegalArgumentException("unsafe answer text");
             return new GameLoopMailbox.TerminalFrame(requestId, invocationId, characterId, playerId,
-                    messageId, "answer", text, serviceGeneration, receivedAtNanos);
+                    messageId, "answer", text, serviceGeneration, receivedAtNanos, draft(frame));
         }
         if ("dialogue.failure".equals(type)) {
             requireFields(frame, FAILURE_FIELDS);
@@ -346,7 +346,7 @@ public final class DialogueEnvelope {
         if (ProtocolText.isEcmaScriptBlank(characterId) || characterId.length() > 512) throw new IllegalArgumentException("character binding is invalid");
         validateAudience(object(frame, "replyAudience"));
         if ("dialogue.message".equals(type)) {
-            requireFields(frame, MESSAGE_FIELDS);
+            draft(frame);
             requireUuid(string(frame, "messageId"));
             String answer = string(frame, "text");
             if (!"answer".equals(string(frame, "kind")) || !VanillaDialogue.isRenderableAnswerBody(answer)) {
@@ -534,6 +534,16 @@ public final class DialogueEnvelope {
         requireFields(value, AUDIENCE_FIELDS);
         if (!"player".equals(string(value, "kind"))) throw new IllegalArgumentException("only player audience is supported");
         requireUuid(string(value, "playerId"));
+    }
+
+    private static GameLoopMailbox.NegotiationDraft draft(JsonObject frame) {
+        if (!frame.has("draft")) { requireFields(frame, MESSAGE_FIELDS); return null; }
+        if (frame.size()!=MESSAGE_FIELDS.size()+1 || !frame.keySet().containsAll(MESSAGE_FIELDS))
+            throw new IllegalArgumentException("Unexpected message fields");
+        var d=object(frame,"draft");
+        requireFields(d, Set.of("intent","payment","paymentCount","reward","rewardCount"));
+        return new GameLoopMailbox.NegotiationDraft(string(d,"intent"),string(d,"payment"),string(d,"paymentCount"),
+                string(d,"reward"),string(d,"rewardCount"));
     }
 
     private static void requireFields(JsonObject object, Set<String> fields) {

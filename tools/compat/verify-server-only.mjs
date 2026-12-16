@@ -62,6 +62,11 @@ const ALLOWED_API_CLASSES = new Set([
   'net/minecraft/world/level/LevelAccessor',
   'net/minecraft/world/level/block/Block',
   'net/minecraft/world/level/block/ChestBlock',
+  'net/minecraft/nbt/ListTag',
+  'net/minecraft/nbt/Tag',
+  'net/minecraft/server/level/ChunkMap',
+  'net/minecraft/world/level/block/entity/BlockEntityType',
+  'net/minecraft/world/level/chunk/LevelChunk',
   'net/minecraft/world/level/block/entity/BaseContainerBlockEntity',
   'net/minecraft/world/level/block/entity/BlockEntity',
   'net/minecraft/world/level/block/state/BlockState',
@@ -229,6 +234,30 @@ const ALLOWED_API_MEMBERS = new Set([
   'net/minecraft/world/level/block/ChestBlock#getConnectedBlockPos(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/core/BlockPos;',
   'net/minecraft/world/level/block/ChestBlock#getContainer(Lnet/minecraft/world/level/block/ChestBlock;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Z)Lnet/minecraft/world/Container;',
   'net/minecraft/world/level/block/ChestBlock#isChestBlockedAt(Lnet/minecraft/world/level/LevelAccessor;Lnet/minecraft/core/BlockPos;)Z',
+  'net/minecraft/nbt/CompoundTag#copy()Lnet/minecraft/nbt/CompoundTag;',
+  'net/minecraft/nbt/CompoundTag#getInt(Ljava/lang/String;)Ljava/util/Optional;',
+  'net/minecraft/nbt/CompoundTag#getList(Ljava/lang/String;)Ljava/util/Optional;',
+  'net/minecraft/nbt/ListTag#iterator()Ljava/util/Iterator;',
+  'net/minecraft/server/level/ChunkMap#read(Lnet/minecraft/world/level/ChunkPos;)Ljava/util/concurrent/CompletableFuture;',
+  'net/minecraft/server/level/ChunkMap#synchronize(Z)Ljava/util/concurrent/CompletableFuture;',
+  'net/minecraft/server/level/ServerChunkCache#chunkMapLnet/minecraft/server/level/ChunkMap;',
+  'net/minecraft/server/level/ServerChunkCache#getChunkNow(II)Lnet/minecraft/world/level/chunk/LevelChunk;',
+  'net/minecraft/server/level/ServerLevel#registryAccess()Lnet/minecraft/core/RegistryAccess;',
+  'net/minecraft/world/item/ItemStack#isSameItemSameComponents(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z',
+  'net/minecraft/world/level/ChunkPos#containing(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/ChunkPos;',
+  'net/minecraft/world/level/ChunkPos#contains(Lnet/minecraft/core/BlockPos;)Z',
+  'net/minecraft/world/level/ChunkPos#x()I',
+  'net/minecraft/world/level/ChunkPos#z()I',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#canPlaceItem(ILnet/minecraft/world/item/ItemStack;)Z',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#getBlockPos()Lnet/minecraft/core/BlockPos;',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#getBlockState()Lnet/minecraft/world/level/block/state/BlockState;',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#getItem(I)Lnet/minecraft/world/item/ItemStack;',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#getMaxStackSize(Lnet/minecraft/world/item/ItemStack;)I',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#getType()Lnet/minecraft/world/level/block/entity/BlockEntityType;',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#isRemoved()Z',
+  'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#setItem(ILnet/minecraft/world/item/ItemStack;)V',
+  'net/minecraft/world/level/block/entity/BlockEntity#loadStatic(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/core/HolderLookup$Provider;)Lnet/minecraft/world/level/block/entity/BlockEntity;',
+  'net/minecraft/world/level/chunk/LevelChunk#isUnsaved()Z',
   'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#getLevel()Lnet/minecraft/world/level/Level;',
   'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#setChanged()V',
   'net/minecraft/world/level/block/entity/BaseContainerBlockEntity#getAttached(Lnet/fabricmc/fabric/api/attachment/v1/AttachmentType;)Ljava/lang/Object;',
@@ -963,6 +992,8 @@ function isAllowedClass(name) {
 }
 
 function isAllowedMember(ref) {
+  if (ref.owner === 'net/minecraft/world/level/block/entity/BaseContainerBlockEntity' && ref.name === 'setItem' &&
+      ref.entry !== 'org/worldspeaker/economy/MinecraftExchangeWorld.class') return false;
   return ALLOWED_API_MEMBERS.has(`${ref.owner}#${ref.name}${ref.descriptor}`);
 }
 

@@ -98,7 +98,7 @@ test('packed plugin imports from a production-only install without host ws', { t
     // OpenClaw host and deliberately has no dependency tree (especially no ws).
     writeJson(join(sdkDir, 'package.json'), {
       name: 'openclaw',
-      version: '2026.10.8',
+      version: sourceManifest.peerDependencies.openclaw,
       type: 'module',
       exports: {
         './plugin-sdk/channel-core': './channel-core.js',

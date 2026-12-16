@@ -19,6 +19,46 @@ class PlayerFreshnessTest {
     private static final ConfiguredBinding BINDING = new ConfiguredBinding("server", "world", "character", "agent");
 
     @Test
+    void authenticatedCapacityRejectsOverflowAndOnlyRevokesDepartingConnection() {
+        var tracker = new PlayerFreshness(Set.of(), new Object(), 1, BINDING, true);
+        var entity = new Object();
+        var connection = new Object();
+        var first = observation(entity, connection, "minecraft:overworld", true, 0, 64, 0);
+        var old = tracker.observe(PLAYER, first);
+        UUID second = new UUID(1, 1);
+        var other = observation(new Object(), new Object(), "minecraft:the_end", true, 0, 64, 0);
+        var retained = tracker.observe(second, other);
+        for (int i=2; i<PlayerFreshness.MAX_PLAYERS; i++)
+            assertTrue(tracker.observe(new UUID(1, i), observation(new Object(), new Object(),
+                    "minecraft:overworld", true, 0, 64, 0)) != null);
+        UUID extra = new UUID(2, 1);
+        assertTrue(tracker.observe(extra, first) == null);
+        assertFalse(tracker.depart(PLAYER, entity, new Object()));
+        assertTrue(tracker.isFresh(old, first));
+        assertTrue(tracker.depart(PLAYER, entity, connection));
+        assertTrue(tracker.observe(extra, first) != null);
+        assertFalse(tracker.isFresh(old, first));
+        assertTrue(tracker.isFresh(retained, other));
+    }
+
+    @Test
+    void authenticatedScopeReleasesDepartedSlotsWithoutRevivingTokens() {
+        var tracker = new PlayerFreshness(Set.of(), new Object(), 1, BINDING, true);
+        var entity = new Object();
+        var connection = new Object();
+        var seen = observation(entity, connection, "minecraft:overworld", true, 0, 64, 0);
+        var first = tracker.observe(PLAYER, seen);
+        assertTrue(tracker.depart(PLAYER, entity, connection));
+        for (int i = 0; i < 70; i++) {
+            UUID player = UUID.randomUUID();
+            assertTrue(tracker.observe(player, seen) != null);
+            assertTrue(tracker.depart(player, entity, connection));
+        }
+        assertTrue(tracker.observe(PLAYER, seen) != null);
+        assertFalse(tracker.isFresh(first, seen));
+    }
+
+    @Test
     void capturesIdentityAndPositionAndRotatesOnEveryBlockDisplacement() {
         PlayerFreshness freshness = tracker(PLAYER);
         Object entity = new Object();

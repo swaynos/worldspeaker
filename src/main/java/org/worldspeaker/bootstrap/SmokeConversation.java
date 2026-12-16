@@ -169,10 +169,12 @@ public final class SmokeConversation implements AutoCloseable {
             this.attention = null;
         } else {
             Set<UUID> allowed = config.interactionPolicy().conversationAllowedPlayers();
-            this.freshness = new PlayerFreshness(allowed, serviceEpoch, serviceGeneration, config.binding());
+            this.freshness = new PlayerFreshness(allowed, serviceEpoch, serviceGeneration, config.binding(),
+                    config.interactionPolicy().allAuthenticatedPlayers());
             this.freshnessPipeline = new ConversationFreshnessPipeline(
                     freshness, this::currentFreshnessSnapshot, this::markRequestsObsolete);
-            this.attention = new AttentionBuffer(config.attentionPolicy(), allowed, config.binding(), UUID.fromString(serverEpochId));
+            this.attention = new AttentionBuffer(config.attentionPolicy(), allowed, config.binding(), UUID.fromString(serverEpochId),
+                    config.interactionPolicy().allAuthenticatedPlayers());
         }
         this.observedGateGeneration = gate == null ? -1 : gate.snapshot().generation();
         AbilityRequestAuthority.Owner owner = isolatedAbilityOwner == null
@@ -732,6 +734,9 @@ public final class SmokeConversation implements AutoCloseable {
             onLifecycleCallback(context.changes(), context.eventKind() == null ? null :
                     () -> captureLifecycleAttention(context));
             if (context.cause() == TrustedLifecycleContext.Cause.DISCONNECT) {
+                if (attention != null && config.interactionPolicy().allAuthenticatedPlayers()) {
+                    for (var change : context.changes()) attention.clearPlayer(change.playerId());
+                }
                 context.changes().stream().map(ConversationFreshnessPipeline.LifecycleChange::departedConnection)
                         .filter(Objects::nonNull).findFirst().ifPresent(this::retireDisconnectedConnection);
             }
@@ -1871,6 +1876,8 @@ public final class SmokeConversation implements AutoCloseable {
                          answerDispatchNanos[0] = firstReplyScheduler.monotonicNanos();
                          commitTerminal(candidate, "ANSWER", result[0], answerDispatchNanos[0]);
                          completed[0] = completeAfterAnswer(candidate);
+                         if (completed[0] && frame.draft()!=null && serviceEpoch instanceof ServerServices services)
+                             services.receiveDraft(this,candidate.invocation.source(),frame);
                          if (completed[0]) openFollowupAfterAnswer(candidate, player, answerDispatchNanos[0], frame.messageId());
                      } else if (result[0] == FirstReplyScheduler.PublicationResult.UNKNOWN) {
                          candidate.firstReplyUnknown = true;

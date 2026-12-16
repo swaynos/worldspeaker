@@ -61,6 +61,7 @@
       "type": "object",
       "additionalProperties": false,
       "worldspeakerDistinctConfiguredNames": true,
+      "dependencies": { "allAuthenticatedPlayers": { "properties": { "conversationAllowedPlayers": { "type": "array", "maxItems": 0 } } } },
       "required": ["endpoint", "acknowledgementTemplate", "characterDisplayName", "conversationAllowedPlayers"],
       "properties": {
         "endpoint": {
@@ -88,6 +89,7 @@
           "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u00a7]+$",
           "worldspeakerNaturalAddressName": true
         },
+        "allAuthenticatedPlayers": { "const": true },
         "conversationAllowedPlayers": {
           "type": "array",
           "maxItems": 32,

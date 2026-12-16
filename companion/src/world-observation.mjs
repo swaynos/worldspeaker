@@ -1,5 +1,5 @@
 // No caller-selected target. Only host-provided metadata and the active transport lease are authoritative.
-export function observationTools(pending, ctx) {
+export function observationTools(pending, ctx, validateDraft) {
   const { sessionKey, runId } = ctx;
   const turn = pending.get(sessionKey);
   if (!turn) return null;
@@ -21,16 +21,34 @@ export function observationTools(pending, ctx) {
       async execute(_call, args, signal) {
         if (!eligible() || turn.run !== runId || signal?.aborted || !args ||
             typeof args !== 'object' || Array.isArray(args) || Object.keys(args).length) throw Error('Observation unavailable');
-        const text = read();
+        const details = read();
+        const text = details.status ?? JSON.stringify(details);
         if (!eligible() || signal?.aborted) throw Error('Observation unavailable');
-        return {content:[{type:'text',text}],details:{}};
+        return {content:[{type:'text',text}],details};
       }
     };
   }
-  return [tool('worldspeaker_identity','Check whether this consultation is active.',()=> 'Active consultation'),
+  const tools = [tool('worldspeaker_identity','Check whether this consultation is active.',()=> ({status:'Active consultation'})),
     tool('worldspeaker_dimension','Read only the requesting player’s dimension at message capture, not their current location.',()=>{
       if (turn.observed) throw Error('Observation unavailable');
       turn.observed = true;
-      return JSON.stringify({dimension:turn.dimension,asOf:'request_capture'});
+      return {dimension:turn.dimension,asOf:'request_capture'};
     })];
+  if (validateDraft) {
+    const item={type:'string',maxLength:96,pattern:'^[a-z0-9_.-]+:[a-z0-9_./-]+$'};
+    const count={type:'string',pattern:'^[1-9][0-9]{0,8}$'};
+    const properties={intent:{type:'string',enum:['propose','counter']},payment:item,paymentCount:count,reward:item,rewardCount:count};
+    tools.push({name:'worldspeaker_draft',label:'Draft exchange',
+      description:'Once per consultation, propose hypothetical item terms for server review. Use registry IDs and decimal counts as strings. Trading is disabled. Never claim approval, consent, collection or delivery.',
+      parameters:{type:'object',properties,required:Object.keys(properties),additionalProperties:false},
+      async execute(_call,args,signal){
+        if(!eligible()||turn.run!==runId||signal?.aborted||turn.draft)throw Error('Draft unavailable');
+        const draft=validateDraft(args);
+        if(!eligible()||signal?.aborted||turn.draft)throw Error('Draft unavailable');
+        turn.draft=draft;
+        const status='Nonbinding draft only. Exchanges disabled. No items will move.';
+        return {content:[{type:'text',text:status}],details:{status,authorized:false}};
+      }});
+  }
+  return tools;
 }

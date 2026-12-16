@@ -555,7 +555,8 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
                 lastHeartbeatAcknowledged = sequence;
                 lastPeerHealthNanos.set(System.nanoTime());
             } else if ("dialogue.message".equals(type)) {
-                if (!MESSAGE_FIELDS.equals(frame.keySet())) {
+                if (!MESSAGE_FIELDS.equals(frame.keySet()) && !(frame.has("draft") &&
+                        frame.size()==MESSAGE_FIELDS.size()+1 && frame.keySet().containsAll(MESSAGE_FIELDS))) {
                     closeIncompatible(generation, webSocket);
                     return;
                 }

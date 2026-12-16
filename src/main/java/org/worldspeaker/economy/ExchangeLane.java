@@ -51,6 +51,9 @@ public final class ExchangeLane implements AutoCloseable {
                             case PAYMENT, REWARD -> {
                                 if (journal.recovery().stream().anyMatch(e -> !e.terms().equals(t)))
                                     throw new IllegalStateException();
+                                if (r.action == Action.REWARD && !t.equals(verifiedPayment) &&
+                                        journal.get(t.transaction()).stage() == Stage.PAID)
+                                    throw new IllegalStateException();
                                 verifiedPayment = null;
                                 permit = OfferingExchange.reserve(journal, t, r.actor,
                                         r.action == Action.PAYMENT ? Effect.PAYMENT : Effect.REWARD, r.plan, r.state);

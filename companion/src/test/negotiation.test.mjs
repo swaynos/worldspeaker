@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {observationTools} from '../world-observation.mjs';
+import {validateDraft} from '../protocol.ts';
+const terms={intent:'propose',payment:'minecraft:diamond',paymentCount:'2',reward:'minecraft:stone',rewardCount:'1'};
+function fixture(){
+ const turn={live:()=>true,agent:'zeus',player:'alice',peer:'opaque',run:'run'};
+ const ctx={sessionKey:'s',agentId:'zeus',requesterSenderId:'alice',nativeChannelId:'opaque',messageChannel:'worldspeaker',agentAccountId:'default',runId:'run'};
+ const pending=new Map([['s',turn]]);
+ const tool=observationTools(pending,ctx,validateDraft).find(t=>t.name==='worldspeaker_draft');
+ return {turn,ctx,pending,tool};
+}
+test('one immutable nonbinding draft; reject injected authority and bad quantities',async()=>{
+ const {turn,tool}=fixture();
+ for(const patch of [{intent:'accept'},{playerId:'bob'},{consent:true},{repository:'chest'},{price:1},{paymentCount:2},{rewardCount:'0'},{payment:'bad id'}])await assert.rejects(tool.execute('id',{...terms,...patch}));
+ assert.equal(turn.draft,undefined);
+ const args={...terms};assert.equal((await tool.execute('id',args)).details.authorized,false);
+ args.rewardCount='8';assert.deepEqual(turn.draft,terms);await assert.rejects(tool.execute('again',terms));
+});
+test('late, foreign and unprepared tool calls cannot stage terms',async()=>{
+ for(const patch of [{run:'other'},{sent:true},{terminal:true},{failed:true},{live:()=>false}]){
+  const f=fixture();Object.assign(f.turn,patch);await assert.rejects(f.tool.execute('id',terms));assert.equal(f.turn.draft,undefined);
+ }
+ const f=fixture();f.ctx.requesterSenderId='bob';await assert.rejects(f.tool.execute('id',terms));
+ const g=fixture();g.pending.clear();await assert.rejects(g.tool.execute('id',terms));
+});

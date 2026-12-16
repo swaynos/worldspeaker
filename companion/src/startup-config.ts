@@ -162,7 +162,7 @@ function parseBundle(source: string): ParsedBundle {
 function validateServerSettings(value: unknown): Readonly<Record<string, unknown>> {
   const server = object(value, 'startupBundle', 'v1Bundle');
   const required = ['endpoint', 'acknowledgementTemplate', 'characterDisplayName', 'conversationAllowedPlayers'];
-  const optional = ['characterAliases', 'followupWindowSeconds', 'executionBudgetSeconds', 'characterChatStyle', 'attention', 'progress'];
+  const optional = ['allAuthenticatedPlayers', 'characterAliases', 'followupWindowSeconds', 'executionBudgetSeconds', 'characterChatStyle', 'attention', 'progress'];
   exactWithOptional(server, [], [...required, ...optional]);
   if (!Object.hasOwn(server, 'endpoint')) throw invalid('serverEndpoint', 'strictEndpoint');
   if (!Object.hasOwn(server, 'acknowledgementTemplate')) throw invalid('serverAcknowledgement', 'acknowledgement');
@@ -180,6 +180,8 @@ function validateServerSettings(value: unknown): Readonly<Record<string, unknown
   if (!Array.isArray(server.conversationAllowedPlayers) || server.conversationAllowedPlayers.length > 32 ||
       server.conversationAllowedPlayers.some((id) => !isCanonicalConfigUuid(id)) ||
       new Set(server.conversationAllowedPlayers).size !== server.conversationAllowedPlayers.length) throw invalid('serverAllowedPlayers', 'uuidList');
+  if (Object.hasOwn(server, 'allAuthenticatedPlayers') &&
+      (server.allAuthenticatedPlayers !== true || server.conversationAllowedPlayers.length !== 0)) throw invalid('serverAllowedPlayers', 'uuidList');
   if (server.followupWindowSeconds !== undefined && !boundedInteger(server.followupWindowSeconds, 0, 30)) throw invalid('serverFollowupWindow', 'followupWindow');
   if (server.executionBudgetSeconds !== undefined && !boundedInteger(server.executionBudgetSeconds, 1, 30)) throw invalid('serverExecutionBudget', 'executionBudget');
   if (server.characterChatStyle !== undefined && server.characterChatStyle !== 'plain' && server.characterChatStyle !== 'bracketed') {
@@ -388,4 +390,12 @@ export async function listenerIdentity(configFile: string, host: string) {
   const cert = await readPrivateFile(resolve(configFile, '../server.pem'), 16384, 'configFile');
   const key = await readPrivateFile(resolve(configFile, '../server.key'), 16384, 'credentialFile');
   return {host, cert, key};
+}
+
+/** Called only on authenticated transport events, before opening player memory. */
+export function conversationScopeAllows(server: StartupConfigSnapshot['server'], player: string): boolean {
+  const ids = server.conversationAllowedPlayers;
+  return isCanonicalConfigUuid(player) && Array.isArray(ids) &&
+    (server.allAuthenticatedPlayers === true ? ids.length === 0 :
+      !Object.hasOwn(server, 'allAuthenticatedPlayers') && ids.includes(player));
 }

@@ -66,6 +66,27 @@ await scope(registry,async()=>{
  await invoke(channel,sender,'activate '+draft,new RegExp('^Active '+draft),1);
  await invoke(channel,sender,'recalculate',new RegExp(draft+'[.] Current[.]'),1);
  await invoke(channel,sender,'inspect minecraft:diamond',/Offering: prohibited. Reward: prohibited/,1);
+ await invoke(channel,sender,'status',new RegExp(draft+'.*Previous: '+previous),1);
+ await invoke(other,sender,'prefer minecraft:iron_ingot 2 1/2 none',/Unavailable here/,0);
+ await invoke(channel,sender,'prefer minecraft:diamond 1 4 both',/Outcome unverified/,1);
+ await invoke(channel,sender,'prefer minecraft:iron_ingot 2 1/2 none',/^Saved 2/,1);
+ await invoke(channel,sender,'refresh',/^Built /,1);
+ const changed=replies[0].split(' ')[1].slice(0,-1);
+ await invoke(channel,sender,`compare ${draft} ${changed}`,/iron_ingot: 1\/8 to 1\/4/,1);
+ await invoke(channel,sender,'activate '+changed,/^Active /,1);
+ await invoke(channel,sender,'inspect minecraft:iron_ingot',/1\/4 DE/,1);
+ await invoke(channel,sender,`rollback ${changed} ${draft}`,/Outcome unverified/,1);
+ await invoke(channel,sender,'unprefer minecraft:iron_ingot',/^Removed /,1);
+ await invoke(channel,sender,`rollback ${draft} ${changed}`,/Outcome unverified/,1);
+ await invoke(channel,sender,`rollback ${changed} ${draft}`,new RegExp('^Restored '+draft),1);
+ await invoke(channel,sender,'inspect minecraft:iron_ingot',/1\/8 DE/,1);
+ await invoke(channel,sender,'permit minecraft:diamond reward',/cleared for reward/,1);
+ await invoke(channel,sender,'inspect minecraft:diamond',/Offering: prohibited. Reward: valued/,1);
+ await invoke(channel,sender,'permit minecraft:diamond offering',/cleared for offering/,1);
+ await invoke(channel,sender,'prohibit minecraft:diamond reward',/prohibited in reward/,1);
+ await invoke(channel,sender,'inspect minecraft:diamond',/Offering: valued. Reward: prohibited/,1);
+ await invoke(channel,sender,'permit minecraft:diamond both',/cleared for both/,1);
+ await invoke(channel,sender,'inspect minecraft:diamond',/Offering: valued. Reward: valued/,1);
  console.log(`PASS ${process.argv[2]} no agent dispatch; no Worldspeaker command candidate`);
 });
 

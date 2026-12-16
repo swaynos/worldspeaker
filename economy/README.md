@@ -138,3 +138,19 @@ include `is_a`, `used_for`, `obtained_by`, `produced_by`, `requires`, `state_of`
 and `divine_affinity`.
 
 Run `npm run check` from the repository root for the operator and engine tests.
+
+### Optional acquisition diagnostics (Minecraft 26.3)
+
+Place the reviewed `metadata.json` in the private operator workspace as
+`state/acquisition.json` (owner-only, mode 0600). The operator checks the exact
+file SHA-256 and compatible snapshot hash in `ACQUISITION_26_3`. To qualify a
+new pair, regenerate with `tools/economy/acquisition.py`, verify the loot and
+recipe references against the new server and snapshot, and review both pins.
+
+Status reports availability and counts. CLI `inspect` exposes `acquisition.byItem`;
+search the live catalogue by loot table or returned container, or use
+`/wsadmin inspect minecraft:honey_bottle` in the designated channel. Production
+and consumption lists are recipe IDs; returned containers refer to the named
+recipe. Loot references are conditional vanilla possibilities, not guaranteed
+drops or evidence of active datapacks. Missing references do not prove an item
+is unobtainable. This evidence never supplies prices or exchange permissions.

@@ -73,12 +73,15 @@ function renderEntryRows(view, tableSelector, { limit = 200, spawnerOnly = false
   table.replaceChildren();
   const entries = (view?.entries ?? []).filter((entry) => !spawnerOnly || entry.id === 'minecraft:spawner');
   const query = tableSelector === '#live-table' ? ($('#live-search').value ?? '').trim().toLowerCase() : '';
+  const evidence = entry => entry.key === entry.id ? view?.acquisition?.byItem?.[entry.id] : undefined;
   const filtered = entries.filter((entry) => !query || [
     entry.id,
     entry.key,
     ...(entry.categories ?? []),
     entry.source,
     entry.reason,
+    evidence(entry)?.note,
+    ...(evidence(entry)?.tables ?? []),
   ].some((value) => String(value ?? '').toLowerCase().includes(query)));
   for (const entry of filtered.slice(0, limit)) {
     const row = document.createElement('tr');
@@ -87,7 +90,7 @@ function renderEntryRows(view, tableSelector, { limit = 200, spawnerOnly = false
     addCell(row, spawnEntity ? `Spawn: ${spawnEntity}\n${entry.key}` : entry.key ?? entry.id, 'key-cell');
     addCell(row, entry.value === null ? `— · ${entry.status}` : entry.value, 'value-cell');
     if (tableSelector === '#live-table') {
-      addCell(row, [entry.categories?.join(', '), entry.source, entry.reason].filter(Boolean).join(' · '));
+      addCell(row, [entry.categories?.join(', '), entry.source, entry.reason, evidence(entry)?.note].filter(Boolean).join(' · '));
     }
     table.append(row);
   }
@@ -247,7 +250,11 @@ async function refreshStatus(prefetchedStatus = undefined) {
     $('#item-count').textContent = status.itemCount.toLocaleString();
     $('#recipe-count').textContent = status.recipeCount.toLocaleString();
     $('#snapshot-short').textContent = `Snapshot ${shortHash(status.snapshotHash)}`;
-    $('#coverage-count').textContent = `${(status.coverage ?? []).length} coverage notes`;
+    const acquisition = status.catalogue?.acquisition;
+    const detail = acquisition?.state === 'verified'
+      ? `${acquisition.items} items with acquisition evidence · ${acquisition.containerRecipes} container-return recipes`
+      : `Acquisition evidence: ${acquisition?.state ?? 'unavailable'}`;
+    $('#coverage-count').textContent = `${(status.coverage ?? []).length} coverage notes · ${detail}`;
     $('#active-state').textContent = status.catalogue?.active
       ? status.catalogue.stale ? 'Stale' : 'Active'
       : status.catalogue ? 'Built · inactive' : 'Not activated';

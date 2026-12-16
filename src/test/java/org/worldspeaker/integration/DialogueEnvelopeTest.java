@@ -144,6 +144,45 @@ class DialogueEnvelopeTest {
     }
 
     @Test
+    void draftIsBoundToOneAnswerAndCannotCarryAuthority() {
+        JsonObject response = new JsonObject();
+        response.addProperty("type", "dialogue.message");
+        response.addProperty("protocol", DialogueEnvelope.PROTOCOL);
+        response.addProperty("messageId", MESSAGE_ID);
+        response.addProperty("requestId", REQUEST_ID);
+        response.addProperty("invocationId", INVOCATION_ID);
+        response.addProperty("characterId", "character");
+        JsonObject audience = new JsonObject();
+        audience.addProperty("kind", "player");
+        audience.addProperty("playerId", PLAYER_ID);
+        response.add("replyAudience", audience);
+        response.addProperty("kind", "answer");
+        response.addProperty("text", "A complete answer");
+
+        var draft=new JsonObject();
+        draft.addProperty("intent","counter");
+        draft.addProperty("payment","minecraft:diamond");
+        draft.addProperty("paymentCount","2");
+        draft.addProperty("reward","minecraft:stone");
+        draft.addProperty("rewardCount","1");
+        response.add("draft",draft);
+        var active=new GameLoopMailbox.ActiveRequest(REQUEST_ID,INVOCATION_ID,"character",PLAYER_ID,7);
+        var result=DialogueEnvelope.terminal(response,active,7,99);
+        assertEquals("counter",result.draft().intent());
+        assertEquals("2",result.draft().paymentCount());
+        for(String key: List.of("playerId","consent","repository","price","authorization")) {
+            draft.addProperty(key,"forged");
+            assertThrows(IllegalArgumentException.class,()->DialogueEnvelope.terminal(response,active,7,99));
+            draft.remove(key);
+        }
+        draft.addProperty("paymentCount",2);
+        assertThrows(IllegalArgumentException.class,()->DialogueEnvelope.validateResponse(response));
+        draft.addProperty("paymentCount","2");
+        response.addProperty("invocationId",MESSAGE_ID);
+        assertThrows(IllegalArgumentException.class,()->DialogueEnvelope.terminal(response,active,7,99));
+    }
+
+    @Test
     void responseRetainsInvocationCharacterAndReplyAudienceBeforeMailboxAdmission() {
         JsonObject response = new JsonObject();
         response.addProperty("type", "dialogue.message");

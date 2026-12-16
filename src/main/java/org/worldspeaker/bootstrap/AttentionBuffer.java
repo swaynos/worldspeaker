@@ -26,7 +26,7 @@ public final class AttentionBuffer {
     private final AttentionPolicy policy;
     private final ConfiguredBinding binding;
     private final UUID serverEpochId;
-    private final Set<UUID> allowedPlayers;
+    private final org.worldspeaker.compat.InteractionPolicy scope;
     private final Map<UUID, PlayerBuffer> players = new HashMap<>();
     private final SaturatingCounters counters = new SaturatingCounters();
     private final TokenBucket globalRate;
@@ -38,16 +38,25 @@ public final class AttentionBuffer {
 
     public AttentionBuffer(AttentionPolicy policy, Set<UUID> allowedPlayers,
                            ConfiguredBinding binding, UUID serverEpochId) {
-        if (policy == null || allowedPlayers == null || allowedPlayers.size() > 32 ||
-                allowedPlayers.stream().anyMatch(java.util.Objects::isNull) || binding == null ||
+        this(policy, allowedPlayers, binding, serverEpochId, false);
+    }
+
+    AttentionBuffer(AttentionPolicy policy, Set<UUID> allowedPlayers, ConfiguredBinding binding,
+                    UUID serverEpochId, boolean allAuthenticated) {
+        if (policy == null || binding == null ||
                 !binding.isComplete() || serverEpochId == null) {
             throw new IllegalArgumentException("attention buffer scope is invalid");
         }
         this.policy = policy;
-        this.allowedPlayers = Set.copyOf(allowedPlayers);
+        this.scope = new org.worldspeaker.compat.InteractionPolicy(allowedPlayers, allAuthenticated);
         this.binding = binding;
         this.serverEpochId = serverEpochId;
         this.globalRate = new TokenBucket(policy.maxEventsPerSecond());
+    }
+
+    private boolean inScope(UUID playerId) {
+        return scope.allows(playerId, org.worldspeaker.compat.InteractionPolicy.CONVERSE_PERMISSION) &&
+                (players.size() < PlayerFreshness.MAX_PLAYERS || players.containsKey(playerId));
     }
 
     public boolean enabled() { return policy.enabled(); }
@@ -56,7 +65,7 @@ public final class AttentionBuffer {
     public boolean capture(UUID playerId, AttentionPolicy.Subscription subscription, long nowNanos,
                            Supplier<AttentionEvent> eventFactory) {
         if (!policy.enabled() || playerId == null || subscription == null || eventFactory == null ||
-                !allowedPlayers.contains(playerId) || !policy.subscribes(subscription)) return false;
+                !inScope(playerId) || !policy.subscribes(subscription)) return false;
         PlayerBuffer slot = slot(playerId);
         if (!globalRate.canConsume(nowNanos) || !slot.rate.canConsume(nowNanos)) {
             recordLoss(slot, LossReason.RATE);
@@ -120,7 +129,7 @@ public final class AttentionBuffer {
     public Selection select(UUID playerId, long nowNanos, int maxEvents, int maxBatchBytes) {
         if (playerId == null || maxEvents < 0 || maxEvents > MAX_BATCH_EVENTS || maxBatchBytes < 0 ||
                 maxBatchBytes > MAX_BATCH_BYTES) throw new IllegalArgumentException("attention selection bound is invalid");
-        if (!policy.enabled() || !allowedPlayers.contains(playerId)) {
+        if (!policy.enabled() || !inScope(playerId)) {
             return Selection.empty(playerId, disabledStatus());
         }
         PlayerBuffer slot = slot(playerId);
@@ -172,19 +181,19 @@ public final class AttentionBuffer {
     }
 
     public void recordTransportLoss(UUID playerId) {
-        if (playerId == null || !allowedPlayers.contains(playerId) || !policy.enabled()) return;
+        if (playerId == null || !inScope(playerId) || !policy.enabled()) return;
         recordLoss(slot(playerId), LossReason.TRANSPORT);
         counters.increment(Counter.TRANSPORT_LOSS);
     }
 
     public void recordFrameLoss(UUID playerId) {
-        if (playerId == null || !allowedPlayers.contains(playerId) || !policy.enabled()) return;
+        if (playerId == null || !inScope(playerId) || !policy.enabled()) return;
         recordLoss(slot(playerId), LossReason.FRAME);
         counters.increment(Counter.FRAME_OMISSION);
     }
 
     public void recordSourceUnavailable(UUID playerId) {
-        if (playerId == null || !allowedPlayers.contains(playerId) || !policy.enabled()) return;
+        if (playerId == null || !inScope(playerId) || !policy.enabled()) return;
         recordLoss(slot(playerId), LossReason.SOURCE_UNAVAILABLE);
         counters.increment(Counter.SOURCE_UNAVAILABLE);
     }

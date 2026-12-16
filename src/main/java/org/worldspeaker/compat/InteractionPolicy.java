@@ -5,7 +5,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Explicit, bounded player grants for the one supported conversation permission. */
-public record InteractionPolicy(Set<UUID> conversationAllowedPlayers) {
+public record InteractionPolicy(Set<UUID> conversationAllowedPlayers, boolean allAuthenticatedPlayers) {
+    public InteractionPolicy(Set<UUID> players) { this(players, false); }
     public static final String CONVERSE_PERMISSION = "worldspeaker.converse";
     public static final int MAX_ALLOWED_PLAYERS = 32;
 
@@ -14,6 +15,8 @@ public record InteractionPolicy(Set<UUID> conversationAllowedPlayers) {
                 conversationAllowedPlayers.stream().anyMatch(java.util.Objects::isNull)) {
             throw new IllegalArgumentException("conversationAllowedPlayers must contain at most 32 UUIDs");
         }
+        if (allAuthenticatedPlayers && !conversationAllowedPlayers.isEmpty())
+            throw new IllegalArgumentException("Choose one conversation scope");
         conversationAllowedPlayers = Set.copyOf(conversationAllowedPlayers);
     }
 
@@ -43,7 +46,7 @@ public record InteractionPolicy(Set<UUID> conversationAllowedPlayers) {
     }
 
     public boolean allows(UUID playerId, String permission) {
-        return CONVERSE_PERMISSION.equals(permission) && playerId != null && conversationAllowedPlayers.contains(playerId);
+        return CONVERSE_PERMISSION.equals(permission) && playerId != null && (allAuthenticatedPlayers || conversationAllowedPlayers.contains(playerId));
     }
 
     public static final class InvalidInteractionPolicyException extends Exception {

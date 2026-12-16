@@ -21,6 +21,8 @@ test('deny stale closures, expired leases and unprepared runs',async()=>{
 });
 test('single capture with no targeting or aborted calls',async()=>{
  const tool=fixture().bind()[1];await assert.rejects(tool.execute('call',{player:'bob'}));await assert.rejects(tool.execute('call',{},AbortSignal.abort()));
- assert.deepEqual(JSON.parse((await tool.execute('call',{})).content[0].text),{dimension:'minecraft:the_end',asOf:'request_capture'});
+ const result=await tool.execute('call',{});
+ assert.deepEqual(result.details,JSON.parse(result.content[0].text));
+ assert.deepEqual(result.details,{dimension:'minecraft:the_end',asOf:'request_capture'});
  await assert.rejects(tool.execute('again',{}));
 });

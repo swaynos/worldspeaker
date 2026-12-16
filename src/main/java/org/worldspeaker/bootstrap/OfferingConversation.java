@@ -99,7 +99,8 @@ public final class OfferingConversation implements AutoCloseable {
     private boolean closed;
     private final ExchangeLane lane;
     private record Quote(Context actor, OfferingExchange.Agreement agreement, long sent,
-                         Consumer<OfferingExchange.Agreement> accepted) {}
+                         java.util.function.BiConsumer<OfferingExchange.Agreement, ExchangeJournal.Entry> accepted) {}
+    private final Map<UUID, Quote> deciding = new HashMap<>();
     private final Map<UUID, Quote> quotes = new HashMap<>();
     public OfferingConversation(Access access) { this(access, null); }
     public OfferingConversation(Access access, ExchangeLane lane) {
@@ -110,6 +111,10 @@ public final class OfferingConversation implements AutoCloseable {
     /** Server-only entry for terms already validated by the policy owner. No model text is executable. */
     public boolean offer(Context actor, String catalogue, String payment, String reward,
                          Publisher publisher, Consumer<OfferingExchange.Agreement> accepted) {
+        return offerValidated(actor, catalogue, payment, reward, publisher, (agreement, entry) -> accepted.accept(agreement));
+    }
+    public boolean offerValidated(Context actor, String catalogue, String payment, String reward,
+                         Publisher publisher, java.util.function.BiConsumer<OfferingExchange.Agreement, ExchangeJournal.Entry> accepted) {
         if (closed || lane == null || quotes.size() >= MAX_SESSIONS || actor == null ||
                 payment == null || reward == null || payment.length() > 100 || reward.length() > 100) return false;
         var agreement = OfferingExchange.propose(this, actor, catalogue, UUID.randomUUID(),
@@ -117,6 +122,7 @@ public final class OfferingConversation implements AutoCloseable {
         if (agreement == null) return false;
         var t = agreement.terms();
         var proposal = new Quote(actor, agreement, Long.MIN_VALUE, accepted);
+        deciding.remove(t.player());
         quotes.put(t.player(), proposal);
         boolean queued = lane.submit(new ExchangeLane.Request(ExchangeLane.Action.PROPOSE,t,t.player(),null,null,null), result -> {
             if (!quotes.remove(t.player(), proposal) || closed || result == null ||
@@ -147,18 +153,23 @@ public final class OfferingConversation implements AutoCloseable {
         quotes.remove(id);
         if (!cancel && !quote.agreement.current(access,t.catalogueHash())) return;
         var action = cancel ? ExchangeLane.Action.CANCEL : ExchangeLane.Action.ACCEPT;
+        deciding.put(id, quote);
         boolean queued = lane.submit(new ExchangeLane.Request(action,t,id,receipt.eventId(),null,null), result -> {
-            if (closed || !actor.same(access.current(id)) || result == null) return;
+            if (deciding.get(id) != quote) return;
+            if (closed || !actor.same(access.current(id)) || result == null) { deciding.remove(id); return; }
+            if (cancel) deciding.remove(id);
             if (cancel && result.entry().stage() == ExchangeJournal.Stage.CANCELLED) {
                 publisher.send("Exchange cancelled. Nothing was taken.");
             } else if (!cancel && result.entry().stage() == ExchangeJournal.Stage.ACCEPTED &&
                     receipt.eventId().equals(result.entry().consentEvent())) {
-                access.verify(t.catalogueHash(), verified -> {
+                if (!access.verify(t.catalogueHash(), verified -> {
+                    if (!deciding.remove(id,quote)) return;
                     if (!closed && verified.status().equals("VALUED") && System.currentTimeMillis() < t.expiresAt() &&
-                            quote.agreement.current(access, verified.context())) quote.accepted.accept(quote.agreement);
-                });
+                            quote.agreement.current(access, verified.context())) quote.accepted.accept(quote.agreement, result.entry());
+                })) deciding.remove(id,quote);
             }
         });
+        if (!queued) deciding.remove(id,quote);
         if (!queued) publisher.send("Exchange unavailable. No effect was authorized.");
     }
 
@@ -316,6 +327,9 @@ public final class OfferingConversation implements AutoCloseable {
     /** Cancellation is bound to the authenticated actor/actual viewer, never a claimed UUID alone. */
     public void invalidateSource(InteractionIngress.SourceFacts source) {
         if (source == null || !source.authenticatedPlayer()) return;
+        Quote inFlight = deciding.get(source.playerId());
+        if (inFlight != null && inFlight.actor.source.connection() == source.connection() &&
+                inFlight.actor.source.player() == source.player()) deciding.remove(source.playerId());
         Quote quote = quotes.get(source.playerId());
         if (quote != null && quote.actor.source.connection() == source.connection() &&
                 quote.actor.source.player() == source.player()) quotes.remove(source.playerId());
@@ -331,13 +345,14 @@ public final class OfferingConversation implements AutoCloseable {
     public void otherPublication(InteractionIngress.SourceFacts viewer, FirstReplyScheduler.PublicationResult result) {
         if (result != FirstReplyScheduler.PublicationResult.DEFINITELY_UNSENT) invalidateSource(viewer);
     }
-    public void invalidate(UUID player) { quotes.remove(player); pending.remove(player); sessions.remove(player); }
+    public void invalidate(UUID player) { deciding.remove(player); quotes.remove(player); pending.remove(player); sessions.remove(player); }
     public void tick() {
         if (closed) return;
         access.tick();
+        deciding.values().removeIf(q -> System.currentTimeMillis() >= q.agreement.terms().expiresAt());
         quotes.values().removeIf(q -> System.currentTimeMillis() >= q.agreement.terms().expiresAt());
         pending.values().removeIf(p -> access.now() - p.opened >= WINDOW_NANOS);
         for (Session s : List.copyOf(sessions.values())) live(s.context, access.now(), access.now());
     }
-    @Override public void close() { closed = true; quotes.clear(); pending.clear(); sessions.clear(); access.close(); }
+    @Override public void close() { closed = true; deciding.clear(); quotes.clear(); pending.clear(); sessions.clear(); access.close(); }
 }

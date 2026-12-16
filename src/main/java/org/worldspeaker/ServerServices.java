@@ -41,10 +41,12 @@ public final class ServerServices {
     private volatile BoundCompanionClient companion;
     private volatile SmokeConversation conversation;
     private org.worldspeaker.economy.ExchangeLane exchanges;
+    private org.worldspeaker.economy.ServerExchanges exchangeOwner;
     synchronized void startExchanges() {
         String path = System.getProperty("worldspeaker.exchange.root");
         if (active.get() && exchanges == null && path != null && !path.isBlank())
             exchanges = new org.worldspeaker.economy.ExchangeLane(path);
+        if (exchanges != null && serverIdentity instanceof net.minecraft.server.MinecraftServer server) offerings(server);
     }
     private org.worldspeaker.bootstrap.OfferingConversation offerings;
 
@@ -115,19 +117,32 @@ public final class ServerServices {
     /** Lazy, server-thread-only owner. No worker can construct sessions or inspect the world. */
     public synchronized org.worldspeaker.bootstrap.OfferingConversation offerings(net.minecraft.server.MinecraftServer server) {
         if (!active.get() || !ownsServer(server)) return null;
-        if (offerings == null) offerings = new org.worldspeaker.bootstrap.OfferingConversation(
-                new org.worldspeaker.economy.MinecraftOfferingAccess(this, server), exchanges);
+        if (offerings == null) {
+            var access = new org.worldspeaker.economy.MinecraftOfferingAccess(this, server);
+            offerings = new org.worldspeaker.bootstrap.OfferingConversation(access, exchanges);
+            if (exchanges != null) exchangeOwner = new org.worldspeaker.economy.ServerExchanges(server, exchanges, access, offerings);
+        }
         return offerings;
     }
-    public synchronized void invalidateOffering(java.util.UUID playerId) { if (offerings != null) offerings.invalidate(playerId); }
+    public synchronized void invalidateOffering(java.util.UUID playerId) {
+        if (exchangeOwner != null) exchangeOwner.invalidate(playerId);
+        if (offerings != null) offerings.invalidate(playerId);
+    }
     public synchronized org.worldspeaker.bootstrap.OfferingConversation existingOfferings(net.minecraft.server.MinecraftServer server) {
         return active.get() && ownsServer(server) && WorldspeakerServer.isActiveServiceOwner(this) ? offerings : null;
     }
     public synchronized void invalidateOfferingSource(org.worldspeaker.bootstrap.InteractionIngress.SourceFacts source) {
+        if (exchangeOwner != null) exchangeOwner.invalidateSource(source);
         if (offerings != null) offerings.invalidateSource(source);
+    }
+    public synchronized void receiveDraft(SmokeConversation sender, org.worldspeaker.bootstrap.InteractionIngress.SourceFacts source,
+                                          GameLoopMailbox.TerminalFrame frame) {
+        if (active.get() && sender==conversation && sender!=null && exchangeOwner!=null &&
+                WorldspeakerServer.isActiveServiceOwner(this)) exchangeOwner.receive(source,frame);
     }
     public synchronized void tickOfferings() {
         if (!active.get()) return;
+        if (exchangeOwner != null) exchangeOwner.tick();
         if (exchanges != null) exchanges.tick();
         if (offerings != null) offerings.tick();
     }
@@ -160,6 +175,7 @@ public final class ServerServices {
     }
 
     public synchronized void clearLiveReferences() {
+        if (exchangeOwner != null) { exchangeOwner.close(); exchangeOwner = null; }
         if (offerings != null) { offerings.close(); offerings = null; }
         conversation = null;
         companion = null;
@@ -169,6 +185,7 @@ public final class ServerServices {
     public void retire() {
         synchronized (this) {
             if (!active.compareAndSet(true, false)) return;
+            if (exchangeOwner != null) exchangeOwner.close();
             if (exchanges != null) exchanges.close();
         }
         mailbox.clearAll();

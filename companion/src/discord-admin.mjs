@@ -23,17 +23,23 @@ async function invoke(cfg,args) {
   });
 }
 
-export function registerAdmin(api) {
+export function registerAdmin(api,forget) {
   const cfg=api.pluginConfig?.administration;
   if (!cfg) return;
   if (!/^[1-9]\d{16,19}$/.test(cfg.channel)||!cfg.account)throw Error('Invalid Discord administration binding');
-  api.registerCommand({name:'wsadmin',channels:['discord'],description:'Inspect items, prohibit exchanges, refresh or activate a catalogue.',acceptsArgs:true,requireAuth:true,
+  api.registerCommand({name:'wsadmin',channels:['discord'],description:'Manage preferences, restrictions, catalogues and player memory.',acceptsArgs:true,requireAuth:true,
     async handler(ctx){
       if(ctx.channel!=='discord'||ctx.channelId!==cfg.channel||ctx.isAuthorizedSender!==true||ctx.accountId!==cfg.account||
          ctx.from!==`discord:channel:${cfg.channel}`||ctx.messageThreadId!=null||ctx.threadParentId!=null||
          !ctx.senderId||ctx.gatewayClientScopes!=null) return {text:'Unavailable here.'};
       const args=ctx.args?.trim();
-      if(!args||args.length>256||!/^(?:refresh|activate [a-f0-9]{64}|recalculate|(?:inspect|prohibit) [a-z0-9_.-]+:[a-z0-9_./-]+)$/.test(args))return {text:'Use inspect <item>, recalculate, prohibit <item>, refresh, or activate <hash>.'};
+      const match=/^memory forget ([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/.exec(args);
+      if(match){
+        try{return {text:await forget(match[1])?'Active player session removed. Host archives and backups are retained.':'No managed player session.'};}
+        catch{return {text:'Memory removal unverified. Check service status and retry after active turns finish.'};}
+      }
+      if(!args||args.length>256||!/^(?:status|refresh|activate [a-f0-9]{64}|recalculate|(?:compare|rollback) [a-f0-9]{64} [a-f0-9]{64}|(?:inspect|unprefer|prohibit) [a-z0-9_.-]+:[a-z0-9_./-]+|(?:permit|prohibit) [a-z0-9_.-]+:[a-z0-9_./-]+ (?:offering|reward|both)|prefer [a-z0-9_.-]+:[a-z0-9_./-]+ [1-9][0-9]{0,8} [1-9][0-9]{0,11}(?:\/[1-9][0-9]{0,11})? (?:none|family|recipes|both))$/.test(args))
+        return {text:'Use status, inspect ITEM, prefer ITEM COUNT DE none|family|recipes|both, unprefer ITEM, prohibit|permit ITEM offering|reward|both, refresh, recalculate, compare BEFORE AFTER, activate HASH, rollback ACTIVE PREVIOUS, or memory forget UUID.'};
       try{return {text:await invoke(cfg,args)};}
       catch{return {text:'Outcome unverified. Inspect the current policy before retrying.'};}
     }

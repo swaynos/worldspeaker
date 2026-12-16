@@ -8,7 +8,7 @@
     "node": ">=24.22.1 <25"
   },
   "peerDependencies": {
-    "openclaw": "2026.10.8"
+    "openclaw": "2026.12.4"
   },
   "dependencies": {
     "ajv": "8.17.1",
@@ -18,7 +18,7 @@
     "@types/node": "24.10.0",
     "@types/ws": "8.18.1",
     "ajv-formats": "3.0.1",
-    "openclaw": "2026.10.8",
+    "openclaw": "2026.12.4",
     "typescript": "5.9.3"
   },
   "overrides": {
@@ -28,7 +28,7 @@
     "prebuild": "node ../tools/compat/generate-companion-facts.mjs && node ../tools/abilities/generate-ability-contracts.mjs --check && node ../tools/unicode/generate-public-body-unicode.mjs --check",
     "build": "tsc -p tsconfig.json",
     "typecheck": "npm run prebuild && tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node ../tools/presets/build-god-preset.mjs --write && node --test dist/test/*.test.js && node --test test/authority-id-schema.test.mjs test/packed-runtime.test.mjs",
+    "test": "npm run build && node ../tools/presets/build-god-preset.mjs --write && node --test dist/test/*.test.js && node --test test/authority-id-schema.test.mjs test/packed-runtime.test.mjs && sh native/test.sh",
     "prepack": "node ../tools/presets/build-god-preset.mjs --write",
     "pack:candidate": "WORLDSPEAKER_CANDIDATE_BUILD=true npm run build && node ../tools/presets/build-god-preset.mjs --write && npm pack --ignore-scripts --pack-destination . && npm run build"
   },
@@ -45,12 +45,12 @@
       "./dist/index.js"
     ],
     "compat": {
-      "pluginApi": "=2026.10.8",
-      "minGatewayVersion": "=2026.10.8"
+      "pluginApi": "=2026.12.4",
+      "minGatewayVersion": "=2026.12.4"
     },
     "build": {
-      "openclawVersion": "2026.10.8",
-      "pluginSdkVersion": "2026.10.8"
+      "openclawVersion": "2026.12.4",
+      "pluginSdkVersion": "2026.12.4"
     },
     "channel": {
       "id": "worldspeaker",

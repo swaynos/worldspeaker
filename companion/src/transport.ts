@@ -1,3 +1,4 @@
+import {validateDraft, type NegotiationDraft} from './protocol.js';
 import {createServer, type Server} from 'node:https';
 import {isIPv4} from 'node:net';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -64,7 +65,7 @@ type FrozenTransportConfig = Omit<TransportConfig, 'abilityPolicy'> & Readonly<{
 
 export type DialogueRequestHandler = (
   request: DialogueRequest,
-  sendFinal: (text: string) => string | null,
+  sendFinal: (text: string, draft?: NegotiationDraft) => string | null,
   isLive: () => boolean,
   abilityDiscovery: AbilityDiscovery,
   abilityContext: AbilityTrustedContextHandle,
@@ -667,7 +668,7 @@ export class WorldspeakerTransport {
          return;
        }
        if (!isLive()) return;
-        await this.handleRequest(request, (text) => this.sendAnswer(peer, request, text), isLive,
+        await this.handleRequest(request, (text, draft) => this.sendAnswer(peer, request, text, draft), isLive,
            admittedDiscovery, abilityContext, peer.authenticatedSources.get(request.requestId));
       if (isLive()) this.sendFailure(peer, request);
     } catch (error) {
@@ -958,7 +959,7 @@ export class WorldspeakerTransport {
     }
   }
 
-  private sendAnswer(peer: Peer, request: DialogueRequest, text: string): string | null {
+  private sendAnswer(peer: Peer, request: DialogueRequest, text: string, draft?: NegotiationDraft): string | null {
     if (this.authenticatedSource) return null;
     if (!this.isLive(peer, request) ||
         typeof text !== 'string' || text.trim().length === 0 || text.length > 2048 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(text)) return null;
@@ -972,6 +973,7 @@ export class WorldspeakerTransport {
       characterId: request.characterId,
       replyAudience: request.replyAudience,
       kind: 'answer',
+      ...(draft === undefined ? {} : {draft:validateDraft(draft)}),
       text,
     });
     if (!sent) return null;

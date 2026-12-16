@@ -603,6 +603,16 @@ export async function buildWorkspace(root, { proposalId, mode = 'live', chapter 
   return inspectEnvelope(envelope, { mode: 'live' });
 }
 
+export async function removeOwnerRule(root, id) {
+  const roots = await prepareRuntimeRoot(root);
+  const [snapshot, config] = await Promise.all([readSnapshot(roots), loadOperatorConfig(roots)]);
+  const values = config.ownerRules.values.filter(rule => rule.id !== id || rule.components !== undefined);
+  if (values.length === config.ownerRules.values.length) throw new OperatorError('No plain item preference');
+  const ownerRules = {...config.ownerRules, values};
+  buildEconomy(makeLiveInput(snapshot, {...config, ownerRules}));
+  await replaceOwnerRulesFile(roots, config.ownerRulesFile, ownerRules);
+}
+
 export async function saveOwnerRule(root, rule) {
   const roots = await prepareRuntimeRoot(root);
   assertObject(rule, 'owner rule');
@@ -673,6 +683,42 @@ function inspectEnvelope(envelope, { mode = 'live' } = {}) {
   };
 }
 
+// Reviewed vanilla evidence only. Keep it outside catalogue identity and assessment.
+const ACQUISITION_26_3 = {
+  snapshot: 'fb96d381784a22a8c43dee8a923dee7c0b13bda97c41d46ea58607f8e3a32d0a',
+  sha256: 'b0fa196eb4aa9bb9e78eeac647c70c3cf58b0c4dba08d739576ff9631da9a940',
+};
+
+async function acquisitionEvidence(roots, view) {
+  if (view.stale) return { summary: { state: 'stale' } };
+  if (view.snapshotHash !== ACQUISITION_26_3.snapshot) return { summary: { state: 'unsupported-snapshot' } };
+  let bytes;
+  try {
+    ({ bytes } = await readPrivateFile(roots, 'state/acquisition.json', {
+      label: 'acquisition evidence', maxBytes: 512 * 1024, privateOnly: true,
+    }));
+  } catch (error) {
+    return { summary: { state: error.message.includes('does not exist') ? 'absent' : 'unavailable' } };
+  }
+  if (createHash('sha256').update(bytes).digest('hex') !== ACQUISITION_26_3.sha256) {
+    return { summary: { state: 'rejected' } };
+  }
+  const { items, recipes, lootTables } = JSON.parse(bytes.toString('utf8'));
+  const byItem = {};
+  for (const [id, item] of Object.entries(items)) {
+    const tables = [...new Set(item.references.map(ref => ref.table.slice('data/minecraft/loot_table/'.length, -5)))];
+    const routes = [...new Set([...item.production, ...item.consumption])];
+    const returns = routes.flatMap(recipe => recipes[recipe].containerOutputs.map(output => ({ recipe, ...output })));
+    const copies = item.production.some(key => recipes[key].requiresOriginal);
+    const labels = [...new Set(returns.map(r => `${r.recipe.split('/worldspeaker_variant_')[0]} returns ${r.count} ${r.id}`))];
+    const note = [tables.length ? `Possible vanilla loot: ${tables.slice(0, 3).join(', ')}${tables.length > 3 ? ' …' : ''}` : 'No direct vanilla loot reference',
+      `${item.production.length} production recipes`, copies && 'Duplication requires an original', ...labels].filter(Boolean).join('. ');
+    byItem[id] = { tables, production: item.production, consumption: item.consumption, returns, copies, note };
+  }
+  return { summary: { state: 'verified', items: Object.keys(items).length, tables: Object.keys(lootTables).length,
+    recipes: Object.keys(recipes).length, containerRecipes: Object.values(recipes).filter(r => r.containerOutputs.length).length }, byItem };
+}
+
 export async function inspectWorkspace(root, { hash, mode = 'live', chapter = 'baseline' } = {}) {
   const roots = await prepareRuntimeRoot(root);
   if (mode === 'fixture') {
@@ -702,6 +748,7 @@ export async function inspectWorkspace(root, { hash, mode = 'live', chapter = 'b
     envelope.catalogue.proposalContextHash !== currentContextHash ||
     envelope.engineSourceHash !== currentEngineHash;
   view.sourceFiles = currentConfig.sourceFiles;
+  view.acquisition = await acquisitionEvidence(roots, view);
   return view;
 }
 
@@ -1343,6 +1390,7 @@ export async function workspaceStatus(root) {
       hash: view.hash,
       snapshotHash: view.snapshotHash,
       entryCount: view.entryCount,
+      acquisition: view.acquisition.summary,
       active: view.active,
       stale: view.stale,
     };
@@ -1408,18 +1456,30 @@ export async function activateWorkspace(root, hash) {
   return { activated: true, hash, snapshotHash };
 }
 
-export async function restoreWorkspace(root, activationId) {
-  const roots = await prepareRuntimeRoot(root);
-  let selectedId = activationId;
-  if (!selectedId) {
-    let files;
-    try {
-      files = await readdir(path.join(roots.state, 'activations'));
-    } catch {
-      throw new OperatorError('No prior activation is available to restore', 404);
-    }
-    selectedId = files.filter((name) => /^activation-[0-9]+-[0-9a-f-]{36}\.json$/u.test(name)).sort().at(-1)?.slice(0, -5);
+async function previousId(roots) {
+  let files;
+  try {
+    files = await readdir(path.join(roots.state, 'activations'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
   }
+  return files.filter(name => /^activation-[0-9]+-[0-9a-f-]{36}\.json$/u.test(name)).sort().at(-1)?.slice(0,-5);
+}
+
+export async function previousSelection(root) {
+  const roots = await prepareRuntimeRoot(root);
+  const id = await previousId(roots);
+  if (!id) return null;
+  const prior = await readPrivateJson(roots, `state/activations/${id}.json`, 32 * 1024 * 1024);
+  if (!HASH.test(prior.hash)) throw new OperatorError('Invalid prior selection');
+  return prior.hash;
+}
+
+export async function restoreWorkspace(root, activationId, expected) {
+  const roots = await prepareRuntimeRoot(root);
+  const selectedId = activationId || await previousId(roots);
+  if (!selectedId) throw new OperatorError('No prior activation is available to restore', 404);
   if (!selectedId || !/^activation-[0-9]+-[0-9a-f-]{36}$/u.test(selectedId)) {
     throw new OperatorError('Activation id is invalid');
   }
@@ -1451,6 +1511,9 @@ export async function restoreWorkspace(root, activationId) {
   if (digest(priorContent) !== prior.hash) throw new OperatorError('Prior activation failed integrity checks');
   assertActivatable(prior.catalogue);
   const current = await readActive(roots);
+  if (expected && (current?.hash !== expected.active || prior.hash !== expected.target || prior.hash === current?.hash)) {
+    throw new OperatorError('Selection changed or rollback target mismatch');
+  }
   if (current) {
     const newHistoryId = `activation-${Date.now()}-${randomUUID()}`;
     await atomicWritePrivateJson(roots, `activations/${newHistoryId}.json`, {

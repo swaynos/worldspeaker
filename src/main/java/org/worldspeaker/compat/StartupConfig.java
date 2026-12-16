@@ -143,7 +143,7 @@ public record StartupConfig(
             JsonObject rawServer = object(bundle.get("server"));
             Set<String> serverAllowed = Set.of("endpoint", "acknowledgementTemplate", "characterDisplayName",
                     "conversationAllowedPlayers", "characterAliases", "followupWindowSeconds", "executionBudgetSeconds",
-                    "characterChatStyle", "attention", "progress");
+                    "characterChatStyle", "attention", "progress", "allAuthenticatedPlayers");
             Set<String> serverRequired = Set.of("endpoint", "acknowledgementTemplate", "characterDisplayName",
                     "conversationAllowedPlayers");
             if (!serverAllowed.containsAll(rawServer.keySet())) throw new PrivateConfigurationException(PrivateConfigurationProblem.unknownKey());
@@ -172,6 +172,13 @@ public record StartupConfig(
                     PrivateConfigurationProblem.Expected.DISPLAY_NAME);
             if (!VanillaDialogue.isValidCharacterDisplayName(displayName)) throw new CompanionConfig.InvalidCharacterDisplayNameException();
             InteractionPolicy interaction = interactionPolicy(rawServer.get("conversationAllowedPlayers"));
+            if (rawServer.has("allAuthenticatedPlayers")) {
+                var flag = rawServer.get("allAuthenticatedPlayers");
+                if (!flag.isJsonPrimitive() || !flag.getAsJsonPrimitive().isBoolean() || !flag.getAsBoolean() ||
+                        !interaction.conversationAllowedPlayers().isEmpty())
+                    throw new CompanionConfig.InvalidInteractionPolicyConfigException();
+                interaction = new InteractionPolicy(Set.of(), true);
+            }
             List<String> aliases;
             try { aliases = rawServer.has("characterAliases") ? stringArray(rawServer.get("characterAliases"), 8) : List.of(); }
             catch (IOException | RuntimeException invalidAliases) { throw new CompanionConfig.InvalidCharacterAliasesConfigException(); }
