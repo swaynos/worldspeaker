@@ -22,6 +22,15 @@ public final class MinecraftOfferingAccess implements OfferingConversation.Acces
     // Server-thread-only callbacks retain game context. They NEVER enter the worker lane.
     private final java.util.Map<UUID, Consumer<OfferingConversation.Assessment>> callbacks = new java.util.HashMap<>();
     private boolean closed;
+    private Consumer<OfferingConversation.AssessedOffering> assessmentReceiver;
+    void onAssessed(Consumer<OfferingConversation.AssessedOffering> receiver) {
+        if (closed || !server.isSameThread() || assessmentReceiver != null)
+            throw new IllegalStateException("Assessment owner already installed");
+        assessmentReceiver = java.util.Objects.requireNonNull(receiver);
+    }
+    @Override public void assessed(OfferingConversation.AssessedOffering offering) {
+        if (!closed && server.isSameThread() && assessmentReceiver != null) assessmentReceiver.accept(offering);
+    }
 
     static final class Lane implements AutoCloseable {
         record Completed(UUID id, OfferingConversation.Assessment result) {}

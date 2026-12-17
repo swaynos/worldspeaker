@@ -48,6 +48,11 @@ final class ExchangeCoordinator {
     boolean offer(OfferingConversation dialogue, OfferingConversation.Access access, OfferingConversation.Context actor,
                   String catalogue, String payment, String reward, OfferingConversation.Publisher publisher,
                   java.util.function.Predicate<Terms> bind) {
+        return offer(dialogue, access, actor, catalogue, payment, reward, publisher, bind, null);
+    }
+    boolean offer(OfferingConversation dialogue, OfferingConversation.Access access, OfferingConversation.Context actor,
+                  String catalogue, String payment, String reward, OfferingConversation.Publisher publisher,
+                  java.util.function.Predicate<Terms> bind, OfferingConversation.AssessedOffering selected) {
         return live() && active == null && lane.recovery().isEmpty() && lane.status() == ExchangeLane.Status.READY &&
                 dialogue.offerValidated(actor, catalogue, payment, reward, publisher, (agreement, entry) -> {
                     if (!live() || active != null || !lane.recovery().isEmpty() || entry.stage() != Stage.ACCEPTED ||
@@ -57,7 +62,7 @@ final class ExchangeCoordinator {
                     }
                     active = entry;
                     reserve(entry, agreement, access);
-                });
+                }, selected);
     }
     // The caller may request reconciliation, never provide a purported payment receipt.
     boolean busy() { return active != null; }

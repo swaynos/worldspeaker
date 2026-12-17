@@ -30,6 +30,8 @@ public final class WorldOfferingRepository {
             this.slots = slots.stream().map(ItemStack::copy).toList();
             this.contentsFingerprint = ItemStack.hashStackList(this.slots);
         }
+        public List<Part> parts() { return parts; }
+        public List<ItemStack> items() { return slots.stream().map(ItemStack::copy).toList(); }
         public boolean singleContainer(Object identity) {
             return parts.size() == 1 && parts.getFirst().identity() == identity;
         }

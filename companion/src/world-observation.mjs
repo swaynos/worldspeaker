@@ -48,14 +48,14 @@ export function observationTools(pending, ctx, validateDraft) {
     const count={type:'string',pattern:'^[1-9][0-9]{0,8}$'};
     const properties={intent:{type:'string',enum:['propose','counter']},payment:item,paymentCount:count,reward:item,rewardCount:count};
     tools.push({name:'worldspeaker_draft',label:'Draft exchange',
-      description:'Once per consultation, propose hypothetical item terms for server review. Use registry IDs and decimal counts as strings. Trading is disabled. Never claim approval, consent, collection or delivery.',
+      description:'Once per consultation, propose item terms for independent Minecraft validation. Use registry IDs and decimal counts as strings. A draft does not authorize an exchange. Minecraft must issue exact terms and obtain explicit player confirmation. Never claim approval, consent, collection or delivery.',
       parameters:{type:'object',properties,required:Object.keys(properties),additionalProperties:false},
       async execute(_call,args,signal){
         if(!eligible()||turn.run!==runId||signal?.aborted||turn.draft)throw Error('Draft unavailable');
         const draft=validateDraft(args);
         if(!eligible()||signal?.aborted||turn.draft)throw Error('Draft unavailable');
         turn.draft=draft;
-        const status='Nonbinding draft only. Exchanges disabled. No items will move.';
+        const status='Nonbinding draft submitted for independent server validation. No items have moved. Minecraft must issue an agreement and obtain explicit player confirmation.';
         return {content:[{type:'text',text:status}],details:{status,authorized:false}};
       }});
   }

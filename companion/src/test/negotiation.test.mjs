@@ -14,7 +14,10 @@ test('one immutable nonbinding draft; reject injected authority and bad quantiti
  const {turn,tool}=fixture();
  for(const patch of [{intent:'accept'},{playerId:'bob'},{consent:true},{repository:'chest'},{price:1},{paymentCount:2},{rewardCount:'0'},{payment:'bad id'}])await assert.rejects(tool.execute('id',{...terms,...patch}));
  assert.equal(turn.draft,undefined);
- const args={...terms};assert.equal((await tool.execute('id',args)).details.authorized,false);
+ const args={...terms},result=await tool.execute('id',args);
+ assert.equal(result.details.authorized,false);
+ assert.match(result.details.status,/No items have moved.*explicit player confirmation/);
+ assert.doesNotMatch(tool.description,/Trading is disabled/);
  args.rewardCount='8';assert.deepEqual(turn.draft,terms);await assert.rejects(tool.execute('again',terms));
 });
 test('late, foreign and unprepared tool calls cannot stage terms',async()=>{

@@ -1592,6 +1592,16 @@ export async function runCli(argv = process.argv.slice(2)) {
     const root = options.root;
     if (!root) throw new OperatorError('--root is required');
     switch (command) {
+      case 'exchange-manifest': {
+        if (Object.keys(options).some(key => key !== 'root')) throw new OperatorError('Unsupported exchange manifest option');
+        const { runExchangeManifest } = await import('./exchange-manifest.mjs');
+        return await runExchangeManifest(root, process.stdout, inspectWorkspace, assessWorkspace);
+      }
+      case 'exchange-assess': {
+        if (Object.keys(options).some(key => key !== 'root')) throw new OperatorError('Unsupported exchange assessment option');
+        const { runExchangeAssessment } = await import('./exchange-assessment.mjs');
+        return await runExchangeAssessment(root, process.stdin, process.stdout, assessWorkspace);
+      }
       case 'repository-assess':
       case 'repository-check': {
         if (Object.keys(options).some(key => key !== 'root')) throw new OperatorError('Unsupported repository assessment option');

@@ -16,6 +16,10 @@ public final class ServerExchanges implements AutoCloseable {
         Grant resolve(Terms terms, OfferingConversation.Context actor);
         boolean allows(Grant grant, Effect effect);
         void report(Terms terms, ExchangeCoordinator.Outcome outcome);
+        default void receive(OfferingConversation.Context actor, org.worldspeaker.runtime.GameLoopMailbox.NegotiationDraft draft) {}
+        default void invalidate(UUID player) {}
+        default void tick() {}
+        default void close() {}
     }
     private final MinecraftServer server;
     private final ExchangeLane lane;
@@ -38,13 +42,18 @@ public final class ServerExchanges implements AutoCloseable {
                 actor.generation()!=frame.serviceGeneration()) return;
         if (drafts.size()<OfferingConversation.MAX_SESSIONS || drafts.containsKey(source.playerId()))
             drafts.put(source.playerId(),new Draft(actor,frame,access.now()));
+        if (policy != null) policy.receive(actor, frame.draft());
     }
     private boolean closed;
     private boolean startupChecked;
 
     public ServerExchanges(MinecraftServer server, ExchangeLane lane, MinecraftOfferingAccess access,
                            OfferingConversation dialogue) {
-        this(server, lane, access, dialogue, null);
+        this(server, lane, access, dialogue, Boolean.getBoolean("worldspeaker.exchange.enabled")
+                ? new ProductionExchangePolicy(server, lane, access) : null);
+        if (policy instanceof ProductionExchangePolicy production) {
+            access.onAssessed(production::assessed);
+        }
     }
     ServerExchanges(MinecraftServer server, ExchangeLane lane, OfferingConversation.Access access,
                     OfferingConversation dialogue, Policy policy) {
@@ -68,6 +77,9 @@ public final class ServerExchanges implements AutoCloseable {
             }
         });
         coordinator=new ExchangeCoordinator(lane,world);
+        if (policy instanceof ProductionExchangePolicy production) production.connect((prepared,publisher) ->
+                coordinator.offer(dialogue,access,prepared.selected().context(),prepared.proof().context(),
+                        prepared.paymentText(),prepared.rewardText(),publisher,this::bind,prepared.selected()));
     }
     private boolean bind(Terms t) {
         if (closed || policy==null || !server.isSameThread()) return false;
@@ -118,6 +130,7 @@ public final class ServerExchanges implements AutoCloseable {
     }
     public void tick() {
         if (closed || !server.isSameThread()) return;
+        if (policy != null) policy.tick();
         drafts.entrySet().removeIf(e->access.now()-e.getValue().received()>=OfferingConversation.WINDOW_NANOS ||
                 !e.getValue().actor().equals(access.current(e.getKey())));
         grants.entrySet().removeIf(e->!e.getValue().actor().equals(access.current(e.getKey())));
@@ -127,7 +140,10 @@ public final class ServerExchanges implements AutoCloseable {
         }
         world.tick();
     }
-    public void invalidate(UUID player) { drafts.remove(player); grants.remove(player); }
+    public void invalidate(UUID player) {
+        drafts.remove(player); grants.remove(player);
+        if (policy != null) policy.invalidate(player);
+    }
     public void invalidateSource(InteractionIngress.SourceFacts source) {
         if (source==null || !source.authenticatedPlayer()) return;
         var draft=drafts.get(source.playerId());
@@ -138,5 +154,8 @@ public final class ServerExchanges implements AutoCloseable {
         var owner=grant.actor().source();
         if (source.connection()==owner.connection() && source.player()==owner.player()) invalidate(source.playerId());
     }
-    public void close() { closed=true; drafts.clear(); grants.clear(); }
+    public void close() {
+        closed=true; drafts.clear(); grants.clear();
+        if (policy != null) policy.close();
+    }
 }

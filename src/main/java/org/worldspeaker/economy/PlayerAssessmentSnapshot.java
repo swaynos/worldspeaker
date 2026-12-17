@@ -45,6 +45,30 @@ public final class PlayerAssessmentSnapshot {
         return json;
     }
 
+    /** Exact server-selected effects only; no caller-selected catalogue, policy or price. */
+    public static String exchange(UUID player, String context, java.util.List<ItemStack> offering,
+                                  java.util.List<ItemStack> reward) {
+        if (player == null || context == null || !context.matches("[a-f0-9]{64}"))
+            throw new IllegalArgumentException("unsupported exchange");
+        JsonObject request = new JsonObject();
+        request.addProperty("schemaVersion", 3);
+        request.addProperty("playerId", player.toString());
+        request.addProperty("context", context);
+        int[] nodes = {0};
+        for (String side : java.util.List.of("offering", "reward")) {
+            var items = side.equals("offering") ? offering : reward;
+            if (items == null || items.isEmpty() || items.size() > 54 || items.stream().anyMatch(ItemStack::isEmpty))
+                throw new IllegalArgumentException("unsupported exchange");
+            JsonArray stacks = new JsonArray();
+            for (ItemStack item : items) stacks.add(stack(item, 0, nodes));
+            request.add(side, stacks);
+        }
+        String json = request.toString();
+        if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 32768)
+            throw new IllegalArgumentException("assessment limit");
+        return json;
+    }
+
     private static JsonObject stack(ItemStack item, int depth, int[] nodes) {
         if (depth > 8 || ++nodes[0] > 128 || item.getCount() < 1 || item.getCount() > 999999)
             throw new IllegalArgumentException("assessment limit");

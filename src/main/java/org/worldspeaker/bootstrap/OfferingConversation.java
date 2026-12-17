@@ -43,6 +43,9 @@ public final class OfferingConversation implements AutoCloseable {
         private AssessedOffering(Context context, WorldOfferingRepository.Snapshot selection, long revision, String catalogue) {
             this.context=context; this.selection=selection; this.revision=revision; this.catalogue=catalogue;
         }
+        public Context context() { return context; }
+        public String catalogue() { return catalogue; }
+        public WorldOfferingRepository.Snapshot selection() { return selection; }
         public boolean current(Access access, String verifiedCatalogue) {
             return catalogue.equals(verifiedCatalogue) && context.same(access.current(context.source.playerId())) &&
                     selection.matches(access.repository(context));
@@ -115,10 +118,18 @@ public final class OfferingConversation implements AutoCloseable {
     }
     public boolean offerValidated(Context actor, String catalogue, String payment, String reward,
                          Publisher publisher, java.util.function.BiConsumer<OfferingExchange.Agreement, ExchangeJournal.Entry> accepted) {
+        return offerValidated(actor, catalogue, payment, reward, publisher, accepted, null);
+    }
+    public boolean offerValidated(Context actor, String catalogue, String payment, String reward,
+                         Publisher publisher, java.util.function.BiConsumer<OfferingExchange.Agreement, ExchangeJournal.Entry> accepted,
+                         AssessedOffering selected) {
         if (closed || lane == null || quotes.size() >= MAX_SESSIONS || actor == null ||
                 payment == null || reward == null || payment.length() > 100 || reward.length() > 100) return false;
-        var agreement = OfferingExchange.propose(this, actor, catalogue, UUID.randomUUID(),
-                System.currentTimeMillis() + 30000, payment, reward);
+        long expires = System.currentTimeMillis() + 30000;
+        UUID transaction = UUID.randomUUID();
+        var agreement = selected == null
+                ? OfferingExchange.propose(this, actor, catalogue, transaction, expires, payment, reward)
+                : OfferingExchange.propose(selected, actor, access, catalogue, transaction, expires, payment, reward);
         if (agreement == null) return false;
         var t = agreement.terms();
         var proposal = new Quote(actor, agreement, Long.MIN_VALUE, accepted);

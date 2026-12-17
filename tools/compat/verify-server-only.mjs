@@ -227,6 +227,13 @@ const ALLOWED_API_MEMBERS = new Set([
   'net/minecraft/world/CompoundContainer#contains(Lnet/minecraft/world/Container;)Z',
   'net/minecraft/world/Container#getItem(I)Lnet/minecraft/world/item/ItemStack;',
   'net/minecraft/world/RandomizableContainer#getLootTable()Lnet/minecraft/resources/ResourceKey;',
+  // Reviewed against pinned 26.3: registry iteration and detached ItemStack planning.
+  // Actual container effects still use the separately authorized transaction adapter.
+  'net/minecraft/core/DefaultedRegistry#iterator()Ljava/util/Iterator;',
+  'net/minecraft/world/item/ItemStack#<init>(Lnet/minecraft/world/level/ItemLike;I)V',
+  'net/minecraft/world/item/ItemStack#shrink(I)V',
+  'net/minecraft/world/item/ItemStack#grow(I)V',
+  'net/minecraft/world/item/ItemStack#getMaxStackSize()I',
   'net/minecraft/world/item/ItemStack#copy()Lnet/minecraft/world/item/ItemStack;',
   'net/minecraft/world/item/ItemStack#hashStackList(Ljava/util/List;)I',
   'net/minecraft/world/item/ItemStack#matches(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z',

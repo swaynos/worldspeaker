@@ -35,6 +35,13 @@ public final class OfferingExchange {
         return selected == null ? null : new Agreement(selected.terms(transaction, expires, payment, reward), selected);
     }
 
+    public static Agreement propose(OfferingConversation.AssessedOffering selected, OfferingConversation.Context actor,
+                             OfferingConversation.Access access, String catalogue, UUID transaction,
+                             long expires, String payment, String reward) {
+        return selected != null && selected.context().equals(actor) && selected.current(access, catalogue)
+                ? new Agreement(selected.terms(transaction, expires, payment, reward), selected) : null;
+    }
+
     /** Worker only. Replayed intent requests never manufacture another effect permit. */
     static Permit reserve(ExchangeJournal journal, Terms terms, UUID actor, Effect effect,
                           Plan plan, State observed) throws IOException {
