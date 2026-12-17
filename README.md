@@ -6,8 +6,18 @@ agents behind the scenes—no client installation required.
 
 ## Status
 
-**Development milestone: authenticated exchange demonstrated; NOT production
-deployed, release-qualified, or accepted.** On 2026-12-16, an authenticated
+**Private conversational deployment; exchanges disabled. NOT release-qualified
+or owner-accepted.** On 2026-12-17 the owner authorized installing the existing
+milestone in the private SMP without further automated Minecraft interactions.
+The server-only mod and native stock-OpenClaw integration are installed with a
+dedicated Luna/medium/no-fallbacks Zeus agent. Economic exchanges and economic
+Discord administration are not enabled. Both existing sandboxes are retained.
+See the [private deployment record](docs/qualification/private-conversational-2026-12-17.md)
+and [operation and recovery guide](docs/private-conversational-operation.md).
+This installation does not establish gameplay, multiplayer, audio, latency or
+owner acceptance, and does not unblock the separately guarded release assembly.
+
+The preceding development milestone demonstrated an authenticated exchange. On 2026-12-16, an authenticated
 Minecraft client negotiated with Zeus through a native channel on **stock
 OpenClaw 2026.12.4**, using `openai/gpt-6-luna`, medium reasoning and no fallbacks.
 The opt-in Minecraft policy collected 16 iron ingots from an explicitly agreed

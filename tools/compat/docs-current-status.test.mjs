@@ -21,7 +21,9 @@ test('public and packaged compatibility docs point to current QA and reject hist
   const build = readFileSync(join(root, 'build.gradle'), 'utf8');
   const deployment = JSON.parse(readFileSync(join(root, 'compatibility/deployment.json'), 'utf8'));
 
-  assert.match(readme, /NOT production\s+deployed, release-qualified, or accepted/);
+  assert.match(readme, /Private conversational deployment; exchanges disabled/);
+  assert.match(readme, /NOT release-qualified\s+or owner-accepted/);
+  assert.match(readme, /private-conversational-2026-12-17\.md/);
   assert.match(readme, /\[milestone qualification record\]\(docs\/qualification\/authenticated-exchange-2026-12-16\.md\)/);
   assert.match(readme, /\[Historical builder report\]\(docs\/qualification\/historical\/COMPAT-01-build\.md\)/);
   assert.match(readme, /\[previous QA decision\]\(docs\/qualification\/historical\/COMPAT-01-qa\.md\)/);

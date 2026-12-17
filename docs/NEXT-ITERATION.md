@@ -1,5 +1,21 @@
 # Next iteration: continue from the authenticated exchange milestone
 
+## Current private installation
+
+On 2026-12-17 the owner directed deployment of the existing milestone and stopped
+further automated Minecraft interactions. The private SMP now has the mod and
+stock OpenClaw native channel installed for conversation, with exchanges explicitly
+disabled. Zeus uses `openai/gpt-6-luna`, medium thinking and no fallbacks. This is
+not release qualification or owner acceptance, and economic Discord administration
+is not enabled. Preserve both existing sandboxes. See the
+[private deployment record](qualification/private-conversational-2026-12-17.md)
+and [operational runbook](private-conversational-operation.md).
+
+The engineering suggestions below describe deferred continuation, not authority
+to resume in-game automation or enable exchanges. The installed runtime packages
+are the retained milestone artifacts; subsequent source changes repair the native
+lifecycle fixture and document installation, not gameplay runtime behavior.
+
 ## Starting position
 
 The development milestone demonstrated authenticated dialogue and an explicitly

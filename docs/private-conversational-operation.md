@@ -67,6 +67,13 @@ chat, erasure from backups, or qualified cross-player privacy.
 
 ## Availability and renewal
 
+Start the companion before restarting Minecraft. This milestone makes only three
+reconnect attempts (after 1, 2 and 4 seconds). If companion downtime exhausts
+those attempts, restore the companion first, then save and restart Minecraft
+normally. A healthy Minecraft container alone does not prove its character
+connection has recovered. Do not change retry limits or bypass authentication as
+part of an operational restart.
+
 Ordinary public chat deliberately addressing Zeus and `/worldspeaker ask TEXT`
 are the player interfaces. Ambient messages, whispers and passive offerings must
 not initiate an agent turn. Character speech uses the plain `Zeus:` form, not a
