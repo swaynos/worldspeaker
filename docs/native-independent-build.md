@@ -19,6 +19,13 @@ Keep identical startup JSON on each host. For WSS set credentialFile to peer.key
 
 ## Verification limits
 
+For the full cross-component Java regression suite, install the companion's
+locked dependencies, generate contracts/Unicode data and run
+`npm --prefix companion run build` before Gradle tests. Those tests execute the
+real compiled `companion/dist/` fixtures. Their absence produces failures and
+skips even when the separately buildable Minecraft package is valid. Do not
+borrow generated fixtures from an older checkout.
+
 The isolated Java harness needs the Minecraft runtime classpath, including game classes, plus StartupConfigTestFiles compiled separately. Gson alone is insufficient. It loads the installed mod JAR and contacts a stock gateway with a scripted provider. This is not Fabric gameplay or live provider verification. Preserve the normal full-project generated-output checks when packaging both components.
 
 ## Isolated verification on macOS

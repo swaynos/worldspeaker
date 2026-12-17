@@ -65,6 +65,7 @@ npm ci --prefix tools --ignore-scripts --no-audit --no-fund
 npm ci --prefix companion --ignore-scripts --no-audit --no-fund
 node tools/abilities/generate-ability-contracts.mjs
 node tools/unicode/generate-public-body-unicode.mjs
+npm --prefix companion run build
 export WORLDSPEAKER_TEST_GRADLE="$(command -v gradle)"
 export WORLDSPEAKER_TEST_VOICE_JAR=/absolute/path/to/reviewed/voicechat.jar
 gradle --offline --no-daemon --max-workers=1 -PlocalDevelopment=true --rerun-tasks check compatLoadHarnessJar
@@ -81,8 +82,12 @@ git diff --check
 
 An uncached machine needs network access for the locked npm and Gradle
 dependencies before an offline invocation can succeed. Do not copy generated
-outputs from an old developer checkout. Java tests need the reviewed Simple
-Voice Chat distribution; inspect JUnit XML for skips rather than assuming that
+outputs from an old developer checkout. Java-to-TypeScript tests load real
+`companion/dist/` fixtures. Build the companion before Java tests, otherwise the
+full suite fails or skips cross-language checks. The initial closeout attempt
+reproduced this missing-prerequisite failure; its logs remain in the private
+evidence alongside the corrected-order run. Java tests also need the reviewed
+Simple Voice Chat distribution; inspect JUnit XML for skips rather than assuming that
 a zero exit code exercised voice compatibility. Never run Gradle or Node suites
 that launch Gradle concurrently. Capture complete exit codes and preserve failed
 logs before retrying.
