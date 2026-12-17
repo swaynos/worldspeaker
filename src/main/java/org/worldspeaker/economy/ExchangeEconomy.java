@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** Server-thread authority over one immutable economic revision. Never performs I/O or world effects. */
-final class ExchangeEconomy {
+final class ExchangeEconomy implements AutoCloseable {
     private static final Set<String> ADMIN = Set.of("minecraft:command_block", "minecraft:chain_command_block",
             "minecraft:repeating_command_block", "minecraft:command_block_minecart");
     enum Outcome { APPROVED, INSUFFICIENT, PROHIBITED, UNRESOLVED }
@@ -46,12 +46,27 @@ final class ExchangeEconomy {
             if (value == null || value.numerator().signum() <= 0) throw new IllegalArgumentException("Invalid price");
         }
     }
-    record Snapshot(String context, Map<String, Price> values) {
-        Snapshot {
-            if (context == null || !context.matches("[a-f0-9]{64}") || values.size() > 10000)
+    /** Immutable prices are data, not an execution capability. The worker computes their fingerprint. */
+    static final class Snapshot {
+        private final String context;
+        private final Map<String, Price> values;
+        private final String fingerprint;
+        Snapshot(String context, Map<String, Price> values) {
+            if (context == null || !context.matches("[a-f0-9]{64}") || values == null || values.size() > 10000)
                 throw new IllegalArgumentException("Invalid manifest");
-            values = Map.copyOf(values);
+            this.context = context;
+            this.values = Map.copyOf(values);
+            for (String id : this.values.keySet()) new Amount(id, 1);
+            this.fingerprint = ExchangeEconomy.fingerprint(this.values);
         }
+        String context() { return context; }
+        Map<String, Price> values() { return values; }
+        private String fingerprint() { return fingerprint; }
+        @Override public boolean equals(Object other) {
+            return other instanceof Snapshot snapshot && context.equals(snapshot.context) && values.equals(snapshot.values);
+        }
+        @Override public int hashCode() { return java.util.Objects.hash(context, values); }
+        @Override public String toString() { return "Snapshot[context="+context+", entries="+values.size()+"]"; }
         Outcome assess(List<Amount> offering, List<Amount> reward) {
             if (offering == null || reward == null || offering.isEmpty() || reward.isEmpty() ||
                     offering.size() > 54 || reward.size() > 54) return Outcome.UNRESOLVED;
@@ -72,42 +87,103 @@ final class ExchangeEconomy {
         }
     }
 
+    /** Only this owner can issue a lease. Reusing catalogue objects can never recreate a revoked lease. */
+    static final class Proof {
+        private final Snapshot snapshot;
+        private final long generation;
+        private Proof(Snapshot snapshot, long generation) { this.snapshot=snapshot;this.generation=generation; }
+        Snapshot snapshot() { return snapshot; }
+        String context() { return snapshot.context(); }
+        long generation() { return generation; }
+    }
+    enum State { STARTING, ACTIVE, UNAVAILABLE, STALE, FUTURE_REFRESH, OUT_OF_ORDER,
+                 REVISION_CONFLICT, REVISION_LIMIT, GENERATION_LIMIT, CLOSED }
+    record Status(State state, String context, long generation, long ageNanos, int knownRevisions) {}
+    private record Revision(String fingerprint, boolean conflicted) {}
+    // Finite implementation memory bound, not a negotiation, economic or agreement policy.
+    static final int MAX_KNOWN_REVISIONS=1024;
     private final Thread owner = Thread.currentThread();
     private final long freshnessNanos;
-    private Snapshot current;
-    private long observed;
-    private String poisonedContext;
-    ExchangeEconomy(long freshnessNanos) {
-        if (freshnessNanos < 1) throw new IllegalArgumentException("Invalid freshness");
+    private final int maximumRevisions;
+    private final Map<String,Revision> revisions=new java.util.HashMap<>();
+    private Proof current;
+    private long observed, lastResult, generation;
+    private boolean hasResult, exhausted, closed;
+    private State state=State.STARTING;
+    ExchangeEconomy(long freshnessNanos) { this(freshnessNanos,MAX_KNOWN_REVISIONS); }
+    ExchangeEconomy(long freshnessNanos,int maximumRevisions) {
+        if (freshnessNanos < 1 || maximumRevisions < 1 || maximumRevisions > MAX_KNOWN_REVISIONS)
+            throw new IllegalArgumentException("Invalid authority bounds");
         this.freshnessNanos = freshnessNanos;
+        this.maximumRevisions=maximumRevisions;
     }
     private void owner() {
         if (Thread.currentThread() != owner) throw new IllegalStateException("Server thread required");
     }
+    private void revoke(State reason) { current=null;state=reason; }
     void adopt(Snapshot next, long observedNanos, long now) {
         owner();
-        if (next == null || now - observedNanos < 0 || now - observedNanos >= freshnessNanos ||
-                next.context().equals(poisonedContext)) {
-            current = null;
-            return;
+        // Expire before considering equality: an unobserved gap is still a gap.
+        current(now);
+        if (closed || exhausted) return;
+        long age=now-observedNanos;
+        if (age<0) { revoke(State.FUTURE_REFRESH);return; }
+        if (age>=freshnessNanos) { revoke(State.STALE);return; }
+        if (hasResult && observedNanos-lastResult<=0) { revoke(State.OUT_OF_ORDER);return; }
+        hasResult=true;lastResult=observedNanos;
+        if (next==null) { revoke(State.UNAVAILABLE);return; }
+        var known=revisions.get(next.context());
+        if (known==null) {
+            if (revisions.size()>=maximumRevisions) { exhausted=true;revoke(State.REVISION_LIMIT);return; }
+            revisions.put(next.context(),new Revision(next.fingerprint(),false));
+        } else if (known.conflicted() || !known.fingerprint().equals(next.fingerprint())) {
+            revisions.put(next.context(),new Revision(known.fingerprint(),true));
+            revoke(State.REVISION_CONFLICT);return;
         }
-        if (current != null && current.context().equals(next.context()) && !current.equals(next)) {
-            poisonedContext = next.context();
-            current = null;
-            return;
+        if (current==null || !current.context().equals(next.context()) ||
+                !current.snapshot().fingerprint().equals(next.fingerprint())) {
+            if (generation==Long.MAX_VALUE) { exhausted=true;revoke(State.GENERATION_LIMIT);return; }
+            current=new Proof(next,++generation);
         }
-        // Keep the same proof identity for a healthy refresh of an unchanged revision.
-        if (!next.equals(current)) current = next;
-        observed = observedNanos;
+        observed=observedNanos;state=State.ACTIVE;
     }
-    Snapshot current(long now) {
+    Proof current(long now) {
         owner();
-        if (current != null && (now - observed < 0 || now - observed >= freshnessNanos)) current = null;
+        if (current!=null) {
+            long age=now-observed;
+            if (age<0) revoke(State.FUTURE_REFRESH);
+            else if (age>=freshnessNanos) revoke(State.STALE);
+        }
         return current;
     }
-    boolean authorizes(Snapshot proof, long now) {
+    boolean authorizes(Proof proof, long now) {
         owner();
-        return proof != null && current(now) == proof;
+        return proof!=null && current(now)==proof;
+    }
+    Status status(long now) {
+        owner();var proof=current(now);
+        return new Status(state,proof==null?null:proof.context(),generation,proof==null?-1:now-observed,revisions.size());
+    }
+    @Override public void close() { owner();closed=true;revisions.clear();revoke(State.CLOSED); }
+
+    private static String fingerprint(Map<String,Price> values) {
+        try {
+            var digest=java.security.MessageDigest.getInstance("SHA-256");
+            fingerprintPart(digest,"worldspeaker-economic-values-v1");
+            for (var row:new java.util.TreeMap<>(values).entrySet()) {
+                fingerprintPart(digest,row.getKey());
+                fingerprintPart(digest,row.getValue().value().numerator().toString());
+                fingerprintPart(digest,row.getValue().value().denominator().toString());
+                digest.update((byte)(row.getValue().offering()?1:0));
+                digest.update((byte)(row.getValue().reward()?1:0));
+            }
+            return java.util.HexFormat.of().formatHex(digest.digest());
+        } catch (java.security.NoSuchAlgorithmException impossible) { throw new AssertionError(impossible); }
+    }
+    private static void fingerprintPart(java.security.MessageDigest digest,String text) {
+        byte[] bytes=text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        digest.update((byte)(bytes.length>>>24));digest.update((byte)(bytes.length>>>16));
+        digest.update((byte)(bytes.length>>>8));digest.update((byte)bytes.length);digest.update(bytes);
     }
 
     static Snapshot decode(String json) throws IOException {

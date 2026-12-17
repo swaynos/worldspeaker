@@ -18,6 +18,7 @@ public final class ServerExchanges implements AutoCloseable {
         void report(Terms terms, ExchangeCoordinator.Outcome outcome);
         default void receive(OfferingConversation.Context actor, org.worldspeaker.runtime.GameLoopMailbox.NegotiationDraft draft, UUID observedSelection) {}
         default com.google.gson.JsonObject observe(OfferingConversation.Context actor) { return null; }
+        default String economicStatus() { return "Economy unavailable"; }
         default void invalidate(UUID player) {}
         default void tick() {}
         default void close() {}
@@ -86,7 +87,7 @@ public final class ServerExchanges implements AutoCloseable {
         });
         coordinator=new ExchangeCoordinator(lane,world);
         if (policy instanceof ProductionExchangePolicy production) production.connect((prepared,publisher) ->
-                coordinator.offer(dialogue,access,prepared.selected().context(),prepared.proof().context(),
+                coordinator.offer(dialogue,access,prepared.selected().context(),prepared.authority().context(),
                         prepared.paymentText(),prepared.rewardText(),publisher,this::bind,prepared.selected()));
     }
     private boolean bind(Terms t) {
@@ -132,6 +133,7 @@ public final class ServerExchanges implements AutoCloseable {
         if (reconcile != null) return recover(reconcile) ? "Reconciliation requested; inspect status again" : "Reconciliation refused";
         var entries = lane.recovery();
         String status = "Journal " + lane.status() + "; outstanding=" + entries.size() + "; busy=" + coordinator.busy();
+        status += " | "+(policy==null?"Economy disabled":policy.economicStatus());
         for (Entry entry : entries.stream().limit(10).toList())
             status += " | " + entry.terms().transaction() + " " + entry.stage();
         return status;

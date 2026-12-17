@@ -19,28 +19,28 @@ import org.worldspeaker.runtime.GameLoopMailbox.NegotiationDraft;
 final class OfferingDialogueContext implements AutoCloseable {
     // Retains the existing selection lifetime; this is not a player-agreement expiry policy.
     static final long LIFETIME_NANOS=TimeUnit.MINUTES.toNanos(5);
-    private record Selected(OfferingConversation.AssessedOffering offering,long received,JsonObject review) {}
+    private record Selected(OfferingConversation.AssessedOffering offering,long received,JsonObject review,ExchangeEconomy.Proof authority) {}
     private final Thread owner=Thread.currentThread();
     private final OfferingConversation.Access access;
     private final Map<UUID,Selected> selections=new HashMap<>();
     private boolean closed;
     OfferingDialogueContext(OfferingConversation.Access access) { this.access=access; }
     private void owner() { if (Thread.currentThread()!=owner) throw new IllegalStateException("Server thread required"); }
-    void assessed(OfferingConversation.AssessedOffering offering) {
+    void assessed(OfferingConversation.AssessedOffering offering,ExchangeEconomy.Proof proof) {
         owner();
-        if (closed || offering==null || !offering.context().source().authenticatedPlayer() ||
+        if (closed || offering==null || proof==null || !offering.catalogue().equals(proof.context()) || !offering.context().source().authenticatedPlayer() ||
                 !offering.context().equals(access.current(offering.context().source().playerId()))) return;
         UUID id=offering.context().source().playerId();
         if (selections.size()<OfferingConversation.MAX_SESSIONS || selections.containsKey(id))
-            selections.put(id,new Selected(offering,access.now(),null));
+            selections.put(id,new Selected(offering,access.now(),null,proof));
     }
-    private boolean fresh(Selected selected,OfferingConversation.Context actor,ExchangeEconomy.Snapshot proof) {
+    private boolean fresh(Selected selected,OfferingConversation.Context actor,ExchangeEconomy.Proof proof) {
         if (closed || selected==null || actor==null || proof==null || !actor.source().authenticatedPlayer()) return false;
         long age=access.now()-selected.received();
-        return age>=0 && age<LIFETIME_NANOS && selected.offering().context().equals(actor) &&
+        return age>=0 && age<LIFETIME_NANOS && selected.authority()==proof && selected.offering().context().equals(actor) &&
                 actor.equals(access.current(actor.source().playerId())) && selected.offering().catalogue().equals(proof.context());
     }
-    private Selected current(OfferingConversation.Context actor,ExchangeEconomy.Snapshot proof) {
+    private Selected current(OfferingConversation.Context actor,ExchangeEconomy.Proof proof) {
         owner();if (actor==null) return null;
         UUID id=actor.source().playerId();var selected=selections.get(id);
         if (!fresh(selected,actor,proof) || !selected.offering().current(access,proof.context())) {
@@ -49,13 +49,13 @@ final class OfferingDialogueContext implements AutoCloseable {
         return selected;
     }
     OfferingConversation.AssessedOffering review(OfferingConversation.Context actor,UUID observedSelection,
-                                                 NegotiationDraft draft,ExchangeEconomy.Snapshot proof) {
+                                                 NegotiationDraft draft,ExchangeEconomy.Proof proof) {
         var selected=current(actor,proof);
         if (selected==null || observedSelection==null || draft==null || !selected.offering().selection().id().equals(observedSelection)) return null;
-        selections.put(actor.source().playerId(),new Selected(selected.offering(),selected.received(),economicReview(draft,proof)));
+        selections.put(actor.source().playerId(),new Selected(selected.offering(),selected.received(),economicReview(draft,proof.snapshot()),proof));
         return selected.offering();
     }
-    JsonObject observe(OfferingConversation.Context actor,ExchangeEconomy.Snapshot proof) {
+    JsonObject observe(OfferingConversation.Context actor,ExchangeEconomy.Proof proof) {
         var selected=current(actor,proof);if (selected==null) return null;
         try {
             var o=new JsonObject();o.addProperty("schemaVersion",1);o.addProperty("playerId",actor.source().playerId().toString());
@@ -96,7 +96,7 @@ final class OfferingDialogueContext implements AutoCloseable {
         } catch (RuntimeException unavailable) { outcome=ExchangeEconomy.Outcome.UNRESOLVED;result.remove("minimumPaymentCount"); }
         result.addProperty("outcome",outcome.name());return result;
     }
-    void tick(ExchangeEconomy.Snapshot proof) {
+    void tick(ExchangeEconomy.Proof proof) {
         owner();selections.entrySet().removeIf(e->!fresh(e.getValue(),access.current(e.getKey()),proof));
     }
     void invalidate(UUID id) { owner();selections.remove(id); }

@@ -43,6 +43,8 @@ test('Discord channel gate and private operator over mutual TLS',async t=>{
  for(const change of [{isAuthorizedSender:false},{isAuthorizedSender:undefined},{channelId:'discord'},{channel:'worldspeaker'},{channelId:'worldspeaker'},{accountId:'other'},{from:'discord:channel:999'},{from:'discord:100'},{messageThreadId:'123'},{threadParentId:channel},{senderId:undefined},{gatewayClientScopes:[]}])assert.deepEqual(await call('prohibit minecraft:diamond',change),{text:'Unavailable here.'});
  assert.equal(requests,0);assert.equal(discordReads,0);
  const active=await inspectWorkspace(root);
+ assert.match((await call('status')).text,/^Operator selection [a-f0-9]{64}.*Minecraft adoption: unconfirmed[.]$/,
+  'an operator readback cannot claim that Minecraft has adopted the revision');
  assert.match((await call('inspect minecraft:diamond')).text,/1 DE.*valued/);
  const authorizedRequests=requests;
  posting=false;
@@ -64,6 +66,6 @@ test('Discord channel gate and private operator over mutual TLS',async t=>{
  assert.notEqual(draft,active.hash);
  assert.equal((await inspectWorkspace(root)).hash,active.hash);
  assert.match((await call('activate '+active.hash)).text,/Outcome unverified/);
- assert.equal((await call('activate '+draft)).text,`Active ${draft}.`);
+ assert.equal((await call('activate '+draft)).text,`Operator selection ${draft}. Minecraft adoption: unconfirmed.`);
  assert.match((await call('inspect minecraft:diamond')).text,/Offering: prohibited. Reward: prohibited/);
 });

@@ -6,7 +6,12 @@ import java.util.concurrent.TimeUnit;
 
 /** Polls a private local operator. Static worker holds data only; adoption occurs on the server tick. */
 final class ExchangeEconomyPoller implements AutoCloseable {
-    private record Refresh(ExchangeEconomy.Snapshot snapshot, long observed) {}
+    record Refresh(ExchangeEconomy.Snapshot snapshot, long observed) {}
+    static Refresh sample(java.util.function.Supplier<ExchangeEconomy.Snapshot> read,
+                          java.util.function.LongSupplier clock) {
+        long requested=clock.getAsLong();
+        return new Refresh(read.get(),requested);
+    }
     private static final class Worker implements Runnable {
         final String command, root;
         volatile boolean closed;
@@ -14,9 +19,9 @@ final class ExchangeEconomyPoller implements AutoCloseable {
         Worker(String command, String root) { this.command = command; this.root = root; }
         @Override public void run() {
             while (!closed) {
-                ExchangeEconomy.Snapshot result = read(command, root, 8000);
+                Refresh result=sample(()->read(command,root,8000),System::nanoTime);
                 if (closed) return;
-                latest = new Refresh(result, System.nanoTime());
+                latest = result;
                 try { Thread.sleep(1000); }
                 catch (InterruptedException interrupted) { return; }
             }
@@ -36,11 +41,12 @@ final class ExchangeEconomyPoller implements AutoCloseable {
         consumed = next;
         authority.adopt(next.snapshot(), next.observed(), System.nanoTime());
     }
-    ExchangeEconomy.Snapshot current() { return worker.closed ? null : authority.current(System.nanoTime()); }
-    boolean authorizes(ExchangeEconomy.Snapshot proof) {
+    ExchangeEconomy.Proof current() { return worker.closed ? null : authority.current(System.nanoTime()); }
+    boolean authorizes(ExchangeEconomy.Proof proof) {
         return !worker.closed && authority.authorizes(proof, System.nanoTime());
     }
-    @Override public void close() { worker.closed = true; thread.interrupt(); }
+    ExchangeEconomy.Status status() { return authority.status(System.nanoTime()); }
+    @Override public void close() { worker.closed = true; thread.interrupt(); authority.close(); }
 
     static ExchangeEconomy.Snapshot read(String command, String root, long timeoutMs) {
         Process process = null;

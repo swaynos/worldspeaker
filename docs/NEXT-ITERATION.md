@@ -17,6 +17,9 @@ remain the retained milestone artifacts. Source-only work now adds bounded,
 request-scoped offering observations, private exact economic feedback and
 selection-bound draft handling; see the [offering-context contract](offering-context.md).
 It is not installed or accepted, and genuine revised negotiation remains unverified.
+Further source-only [economic authority leases](economic-authority.md) prevent
+expired/replaced grants and observations from reviving when identical prices
+return. Paid-obligation recovery and restored-world evidence remain outstanding.
 
 ## Starting position
 

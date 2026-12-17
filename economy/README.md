@@ -53,6 +53,16 @@ and proposal conflicts block activation; valid conversion cycles remain
 diagnostics, and unresolved item values remain explicit unknown coverage rather
 than failing the whole build.
 
+## Minecraft adoption is a separate boundary
+
+`activate`, policy edits and rollback change the private operator's selection or
+configuration. They do not themselves prove that Minecraft has adopted the new
+revision. Administrative replies state this explicitly. The console-only
+`wsobligations` report includes the current Minecraft-owned economic state and
+adopted context; no old acknowledgement or displayed status grants a transfer.
+See [economic authority leases](../docs/economic-authority.md) for freshness,
+revocation and the outstanding paid-obligation recovery boundary.
+
 ## Native OpenClaw derivation
 
 Derivation is targeted: select registered IDs, not the whole registry. A prompt

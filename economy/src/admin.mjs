@@ -6,14 +6,14 @@ import {previousSelection,saveOwnerRule,removeOwnerRule,diffWorkspace,restoreWor
 async function execute(root, command) {
   if (command === 'refresh') {
     const draft = await buildWorkspace(root);
-    return `Built ${draft.hash}. ${draft.entryCount} entries. Active selection unchanged.`;
+    return `Built ${draft.hash}. ${draft.entryCount} entries. Operator selection unchanged.`;
   }
   const activation = /^activate ([a-f0-9]{64})$/u.exec(command);
   if (activation) {
     await activateWorkspace(root,activation[1]);
     const selected = await inspectWorkspace(root);
     if (!selected.active || selected.stale || selected.hash !== activation[1]) throw Error('unverified');
-    return `Active ${selected.hash}.`;
+    return `Operator selection ${selected.hash}. Minecraft adoption: unconfirmed.`;
   }
   const view = await inspectWorkspace(root);
   if (!view.active) throw Error('inactive');
@@ -21,7 +21,7 @@ async function execute(root, command) {
     const result = await replaySavedInput(root,{hash:view.hash});
     return `Recalculated saved inputs: ${result.hash}. ${result.activationCompatible ? 'Current' : 'Historical only'}.`;
   }
-  if (command === 'status') return `Active ${view.hash}. ${view.stale ? 'Stale' : 'Current'}. Previous: ${await previousSelection(root) ?? 'none'}.`;
+  if (command === 'status') return `Operator selection ${view.hash}. ${view.stale ? 'Inputs changed' : 'Inputs current'}. Previous: ${await previousSelection(root) ?? 'none'}. Minecraft adoption: unconfirmed.`;
   const selection = /^(compare|rollback) ([a-f0-9]{64}) ([a-f0-9]{64})$/u.exec(command);
   if (selection) {
     const [,action,active,target] = selection;
@@ -34,7 +34,7 @@ async function execute(root, command) {
     await restoreWorkspace(root,undefined,{active,target});
     const restored = await inspectWorkspace(root);
     if (!restored.active || restored.stale || restored.hash !== target) throw Error('unverified');
-    return `Restored ${target}.`;
+    return `Operator restored ${target}. Minecraft adoption: unconfirmed.`;
   }
   const preference = /^prefer ([a-z0-9_.-]+:[a-z0-9_./-]+) ([1-9][0-9]{0,8}) ([1-9][0-9]{0,11}(?:\/[1-9][0-9]{0,11})?) (none|family|recipes|both)$/u.exec(command);
   if (preference) {
@@ -78,7 +78,7 @@ async function execute(root, command) {
   const saved = current.exchangePolicy.prohibitions.find(p=>p.id===key);
   if (JSON.stringify(saved?.deny ?? [])!==JSON.stringify(deny)) throw Error('unverified');
   const scope = requested.length===2 ? 'both directions' : direction;
-  return op==='prohibit' ? `${id} prohibited in ${scope}.` : `${id}: Discord prohibition cleared for ${scope}. Other restrictions still apply.`;
+  return (op==='prohibit' ? `${id} prohibited in ${scope}.` : `${id}: Discord prohibition cleared for ${scope}. Other restrictions still apply.`) + ' Minecraft adoption: unconfirmed.';
 }
 
 // Operator-side endpoint. Configure a dedicated client CA and pin the companion identity.

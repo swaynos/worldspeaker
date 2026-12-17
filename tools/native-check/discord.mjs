@@ -81,7 +81,7 @@ await scope(registry,async()=>{
  assert.notEqual(draft,previous);
  if(restricted) await invoke(channel,'823456789012345678','activate '+draft,/not authorized|not allowed/i,0);
  await invoke(channel,sender,'activate '+previous,/Outcome unverified/,1);
- await invoke(channel,sender,'activate '+draft,new RegExp('^Active '+draft),1);
+ await invoke(channel,sender,'activate '+draft,new RegExp('^Operator selection '+draft+'[.] Minecraft adoption: unconfirmed[.]$'),1);
  await invoke(channel,sender,'recalculate',new RegExp(draft+'[.] Current[.]'),1);
  await invoke(channel,sender,'inspect minecraft:diamond',/Offering: prohibited. Reward: prohibited/,1);
  await invoke(channel,sender,'status',new RegExp(draft+'.*Previous: '+previous),1);
@@ -91,12 +91,12 @@ await scope(registry,async()=>{
  await invoke(channel,sender,'refresh',/^Built /,1);
  const changed=replies[0].split(' ')[1].slice(0,-1);
  await invoke(channel,sender,`compare ${draft} ${changed}`,/iron_ingot: 1\/8 to 1\/4/,1);
- await invoke(channel,sender,'activate '+changed,/^Active /,1);
+ await invoke(channel,sender,'activate '+changed,/^Operator selection /,1);
  await invoke(channel,sender,'inspect minecraft:iron_ingot',/1\/4 DE/,1);
  await invoke(channel,sender,`rollback ${changed} ${draft}`,/Outcome unverified/,1);
  await invoke(channel,sender,'unprefer minecraft:iron_ingot',/^Removed /,1);
  await invoke(channel,sender,`rollback ${draft} ${changed}`,/Outcome unverified/,1);
- await invoke(channel,sender,`rollback ${changed} ${draft}`,new RegExp('^Restored '+draft),1);
+ await invoke(channel,sender,`rollback ${changed} ${draft}`,new RegExp('^Operator restored '+draft+'[.] Minecraft adoption: unconfirmed[.]$'),1);
  await invoke(channel,sender,'inspect minecraft:iron_ingot',/1\/8 DE/,1);
  await invoke(channel,sender,'permit minecraft:diamond reward',/cleared for reward/,1);
  await invoke(channel,sender,'inspect minecraft:diamond',/Offering: prohibited. Reward: valued/,1);

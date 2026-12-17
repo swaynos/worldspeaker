@@ -36,16 +36,18 @@ class ExchangeEconomyTest {
         var authority = new ExchangeEconomy(100);
         var first = snapshot(CONTEXT);
         authority.adopt(first, 10, 10);
-        assertTrue(authority.authorizes(first, 20));
+        var firstProof=authority.current(10);
+        assertTrue(authority.authorizes(firstProof, 20));
         authority.adopt(snapshot(CONTEXT), 30, 30);
-        assertSame(first, authority.current(30));
-        assertTrue(authority.authorizes(first, 30));
+        assertSame(firstProof, authority.current(30));
+        assertTrue(authority.authorizes(firstProof, 30));
         var next = snapshot("b".repeat(64));
         authority.adopt(next, 40, 40);
-        assertFalse(authority.authorizes(first, 40));
-        assertTrue(authority.authorizes(next, 40));
+        var nextProof=authority.current(40);
+        assertFalse(authority.authorizes(firstProof, 40));
+        assertTrue(authority.authorizes(nextProof, 40));
         assertNull(authority.current(140));
-        assertFalse(authority.authorizes(next, 140));
+        assertFalse(authority.authorizes(nextProof, 140));
         var rejected = new java.util.concurrent.atomic.AtomicBoolean();
         Thread thread = new Thread(() -> {
             try { authority.adopt(first, 150, 150); }
@@ -59,8 +61,9 @@ class ExchangeEconomyTest {
         var authority = new ExchangeEconomy(100);
         var first = snapshot(CONTEXT);
         authority.adopt(first, 10, 10);
+        var firstProof=authority.current(10);
         authority.adopt(null, 20, 20);
-        assertFalse(authority.authorizes(first, 20));
+        assertFalse(authority.authorizes(firstProof, 20));
         authority.adopt(first, 30, 20);
         assertNull(authority.current(20));
         authority.adopt(first, 30, 30);

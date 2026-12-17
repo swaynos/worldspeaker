@@ -24,7 +24,7 @@ final class ProductionExchangePolicy implements ServerExchanges.Policy {
     private final ExchangeEconomyPoller economy;
     private final OfferingDialogueContext dialogueContext;
     private final Map<UUID,ItemExchangePlan.Prepared> proposed = new HashMap<>();
-    private final Map<UUID,ExchangeEconomy.Snapshot> proofs = new HashMap<>();
+    private final Map<UUID,ExchangeEconomy.Proof> proofs = new HashMap<>();
     private final java.util.Set<UUID> recovering = new java.util.HashSet<>();
     private Proposal proposal;
     private boolean closed;
@@ -45,7 +45,7 @@ final class ProductionExchangePolicy implements ServerExchanges.Policy {
     }
     void assessed(OfferingConversation.AssessedOffering offering) {
         if (!live() || !offering.context().equals(access.current(offering.context().source().playerId()))) return;
-        dialogueContext.assessed(offering);
+        dialogueContext.assessed(offering,economy.current());
     }
     @Override public com.google.gson.JsonObject observe(OfferingConversation.Context actor) {
         return live() ? dialogueContext.observe(actor,economy.current()) : null;
@@ -76,11 +76,11 @@ final class ProductionExchangePolicy implements ServerExchanges.Policy {
         var proof=economy.current();
         if (proof==null || !proof.context().equals(terms.catalogueHash())) return null;
         var prepared=proposed.get(terms.player());
-        Grant grant=prepared!=null && economy.authorizes(prepared.proof()) ? prepared.bind(terms,actor,access) : null;
+        Grant grant=prepared!=null && economy.authorizes(prepared.authority()) ? prepared.bind(terms,actor,access,proof) : null;
         if (grant==null) {
             var entry=ServerExchanges.outstanding(lane.recovery(),terms.transaction());
             if (entry==null || !entry.terms().equals(terms)) return null;
-            grant=ItemExchangePlan.recover(terms,actor,access,proof);
+            grant=ItemExchangePlan.recover(terms,actor,access,proof.snapshot());
             if (grant==null) return null;
             recovering.add(terms.transaction());
         }
@@ -112,6 +112,12 @@ final class ProductionExchangePolicy implements ServerExchanges.Policy {
         player.sendSystemMessage(Component.literal(line));
         return true;
     }
+    @Override public String economicStatus() {
+        if (!live()) return "Economy unavailable";
+        var status=economy.status();
+        return "Economy "+status.state()+"; adopted="+(status.context()==null?"none":status.context())+
+                "; lease="+status.generation();
+    }
     @Override public void invalidate(UUID player) {
         dialogueContext.invalidate(player); proposed.remove(player);
     }
@@ -119,7 +125,7 @@ final class ProductionExchangePolicy implements ServerExchanges.Policy {
         if (!live()) return;
         economy.tick();
         dialogueContext.tick(economy.current());
-        proposed.entrySet().removeIf(e->!economy.authorizes(e.getValue().proof()) ||
+        proposed.entrySet().removeIf(e->!economy.authorizes(e.getValue().authority()) ||
                 !e.getValue().selected().context().equals(access.current(e.getKey())));
     }
     @Override public void close() {

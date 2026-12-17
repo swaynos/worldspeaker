@@ -12,10 +12,11 @@ import static org.worldspeaker.economy.WorldOfferingRepository.*;
 
 /** Resolves hypothetical registry IDs to exact, authorized server-side slot changes. No effects. */
 final class ItemExchangePlan {
-    record Prepared(OfferingConversation.AssessedOffering selected, ExchangeEconomy.Snapshot proof,
+    record Prepared(OfferingConversation.AssessedOffering selected, ExchangeEconomy.Proof authority,
                     Target payment, Target reward, String paymentText, String rewardText) {
-        Grant bind(Terms terms, OfferingConversation.Context actor, OfferingConversation.Access access) {
-            if (!actor.equals(selected.context()) || !selected.current(access, proof.context()) ||
+        Grant bind(Terms terms, OfferingConversation.Context actor, OfferingConversation.Access access,
+                   ExchangeEconomy.Proof currentAuthority) {
+            if (authority!=currentAuthority || !actor.equals(selected.context()) || !selected.current(access, authority.context()) ||
                     !selected.terms(terms.transaction(), terms.expiresAt(), paymentText, rewardText).equals(terms))
                 return null;
             return new Grant(terms, actor, payment, reward);
@@ -24,9 +25,10 @@ final class ItemExchangePlan {
     private ItemExchangePlan() {}
 
     static Prepared prepare(OfferingConversation.AssessedOffering selected, OfferingConversation.Context actor,
-                            OfferingConversation.Access access, NegotiationDraft draft, ExchangeEconomy.Snapshot proof) {
+                            OfferingConversation.Access access, NegotiationDraft draft, ExchangeEconomy.Proof authority) {
+        var proof=authority==null?null:authority.snapshot();
         if (selected == null || actor == null || draft == null || proof == null ||
-                !actor.equals(selected.context()) || !selected.current(access, proof.context()) ||
+                !actor.equals(selected.context()) || !selected.current(access, authority.context()) ||
                 selected.selection().parts().size() != 1) return null;
         int paymentCount = Integer.parseInt(draft.paymentCount()), rewardCount = Integer.parseInt(draft.rewardCount());
         ItemStack requested = plain(draft.reward(), rewardCount);
@@ -59,7 +61,7 @@ final class ItemExchangePlan {
         String rewardText = draft.reward() + " " + rewardCount + " at " + p.x() + "," + p.y() + "," + p.z() +
                 " slot " + reward.change().slot();
         if (paymentText.length() > 100 || rewardText.length() > 100) return null;
-        return new Prepared(selected, proof, payment, reward, paymentText, rewardText);
+        return new Prepared(selected, authority, payment, reward, paymentText, rewardText);
     }
 
     /** Reconstruct only for the policy owner's exact outstanding durable entry. Never authorizes payment. */

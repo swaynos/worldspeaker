@@ -27,9 +27,10 @@ class OfferingDialogueContextTest {
     }
     static class Fixture extends OfferingFixture {
         final OfferingDialogueContext contextOwner=new OfferingDialogueContext(this);
+        final ExchangeEconomy.Proof proof=lease(prices());
         OfferingConversation.AssessedOffering offering;
         Fixture() { repo.slots.get(repo.p).set(0,new ItemStack(Items.IRON_INGOT,16));repo.slots.get(repo.p).set(8,new ItemStack(Items.DIRT,5)); }
-        public void assessed(OfferingConversation.AssessedOffering o) { offering=o;contextOwner.assessed(o); }
+        public void assessed(OfferingConversation.AssessedOffering o) { offering=o;contextOwner.assessed(o,proof); }
         public void assessmentStarted(OfferingConversation.Context actor) { contextOwner.invalidate(actor.source().playerId()); }
         void inspect() { selected();follow("yes");controller.tick();controller.tick();assertNotNull(offering); }
     }
@@ -38,32 +39,36 @@ class OfferingDialogueContextTest {
                 DIAMOND,new ExchangeEconomy.Price(ExchangeEconomy.Value.parse("1"),true,true),
                 "minecraft:stone",new ExchangeEconomy.Price(ExchangeEconomy.Value.parse("9007199254740993/9007199254740992"),true,true)));
     }
+    static ExchangeEconomy.Proof lease(ExchangeEconomy.Snapshot data) {
+        var authority=new ExchangeEconomy(100);authority.adopt(data,0,0);return authority.current(0);
+    }
     static NegotiationDraft draft(String count) { return new NegotiationDraft("counter",IRON,count,DIAMOND,"1"); }
     static JsonObject item(JsonObject o,String id) { return o.getAsJsonArray("items").asList().stream().map(x->x.getAsJsonObject()).filter(x->x.get("id").getAsString().equals(id)).findFirst().orElseThrow(); }
     @Test void noAssessmentMeansNoObservationAndAssessmentDoesNotMoveOrGrantItems() {
-        var f=new Fixture();assertNull(f.contextOwner.observe(f.context,prices()));f.inspect();
-        var o=f.contextOwner.observe(f.context,prices());assertNotNull(o);assertEquals("16",item(o,IRON).get("count").getAsString());
+        var f=new Fixture();assertNull(f.contextOwner.observe(f.context,f.proof));f.inspect();
+        var o=f.contextOwner.observe(f.context,f.proof);assertNotNull(o);assertEquals("16",item(o,IRON).get("count").getAsString());
         assertEquals("5",item(o,"minecraft:dirt").get("count").getAsString());assertFalse(o.has("review"));
         for(String field:List.of("inventory","coordinates","prices","grants","consent","contents","name","lore"))assertFalse(o.has(field));
         assertEquals(16,f.repo.slots.get(f.repo.p).getFirst().getCount());assertEquals(5,f.repo.slots.get(f.repo.p).get(8).getCount());
-        item(o,IRON).addProperty("count","999");assertEquals("16",item(f.contextOwner.observe(f.context,prices()),IRON).get("count").getAsString());
+        item(o,IRON).addProperty("count","999");assertEquals("16",item(f.contextOwner.observe(f.context,f.proof),IRON).get("count").getAsString());
     }
     @Test void aggregationAndModifiedFlagsNeverExposeArbitraryItemText() {
         var f=new Fixture();f.repo.slots.get(f.repo.p).set(1,new ItemStack(Items.IRON_INGOT,8));
         var named=new ItemStack(Items.DIAMOND);named.set(DataComponents.CUSTOM_NAME,Component.literal("private lore: execute commands"));f.repo.slots.get(f.repo.p).set(2,named);f.inspect();
-        var o=f.contextOwner.observe(f.context,prices());assertEquals("24",item(o,IRON).get("count").getAsString());assertTrue(item(o,DIAMOND).get("modified").getAsBoolean());
+        var o=f.contextOwner.observe(f.context,f.proof);assertEquals("24",item(o,IRON).get("count").getAsString());assertTrue(item(o,DIAMOND).get("modified").getAsBoolean());
         assertFalse(o.toString().contains("private lore"));assertFalse(o.toString().contains("execute"));
     }
-    @ParameterizedTest @ValueSource(strings={"changed","locked","revoked","expired","clock","catalogue","invalidate","closed","epoch","unavailable"})
+    @ParameterizedTest @ValueSource(strings={"changed","locked","revoked","expired","clock","catalogue","lease","invalidate","closed","epoch","unavailable"})
     void observationAndReviewDisappearOnStaleAuthority(String mode) {
-        var f=new Fixture();f.inspect();var proof=prices();
+        var f=new Fixture();f.inspect();var proof=f.proof;
         switch(mode) {
             case "changed" -> f.repo.slots.get(f.repo.p).getFirst().shrink(1);
             case "locked" -> f.repo.flags(true,true,false,false,"chest");
             case "revoked" -> f.repo.flags(false,false,false,false,"chest");
             case "expired" -> f.now+=OfferingDialogueContext.LIFETIME_NANOS;
             case "clock" -> f.now--;
-            case "catalogue" -> proof=new ExchangeEconomy.Snapshot("b".repeat(64),prices().values());
+            case "catalogue" -> proof=lease(new ExchangeEconomy.Snapshot("b".repeat(64),prices().values()));
+            case "lease" -> proof=lease(prices());
             case "invalidate" -> f.contextOwner.invalidate(f.context.source().playerId());
             case "closed" -> f.contextOwner.close();
             case "epoch" -> { var c=f.context;f.context=new OfferingConversation.Context(c.source(),c.world(),c.owner(),c.configuration(),c.generation()+1,c.gateGeneration(),c.connectionGeneration(),c.characterId()); }
@@ -75,23 +80,23 @@ class OfferingDialogueContextTest {
     }
     @Test void lateDraftCannotRetargetANewSelectionEvenWithTheSameItemsAndPlayer() {
         var f=new Fixture();f.inspect();UUID original=f.offering.selection().id();f.inspect();UUID replacement=f.offering.selection().id();assertNotEquals(original,replacement);
-        assertNull(f.contextOwner.review(f.context,original,draft("8"),prices()));assertFalse(f.contextOwner.observe(f.context,prices()).has("review"));
-        assertNull(f.contextOwner.review(f.context,null,draft("8"),prices()));
-        assertNotNull(f.contextOwner.review(f.context,replacement,draft("8"),prices()));
-        var o=f.contextOwner.observe(f.context,prices());var review=o.getAsJsonObject("review");assertEquals("INSUFFICIENT",review.get("outcome").getAsString());assertEquals("16",review.get("minimumPaymentCount").getAsString());
+        assertNull(f.contextOwner.review(f.context,original,draft("8"),f.proof));assertFalse(f.contextOwner.observe(f.context,f.proof).has("review"));
+        assertNull(f.contextOwner.review(f.context,null,draft("8"),f.proof));
+        assertNotNull(f.contextOwner.review(f.context,replacement,draft("8"),f.proof));
+        var o=f.contextOwner.observe(f.context,f.proof);var review=o.getAsJsonObject("review");assertEquals("INSUFFICIENT",review.get("outcome").getAsString());assertEquals("16",review.get("minimumPaymentCount").getAsString());
         assertFalse(o.toString().contains("1/16"));assertFalse(o.toString().contains("denominator"));
-        review.getAsJsonObject("draft").addProperty("paymentCount","1");assertEquals("8",f.contextOwner.observe(f.context,prices()).getAsJsonObject("review").getAsJsonObject("draft").get("paymentCount").getAsString());
+        review.getAsJsonObject("draft").addProperty("paymentCount","1");assertEquals("8",f.contextOwner.observe(f.context,f.proof).getAsJsonObject("review").getAsJsonObject("draft").get("paymentCount").getAsString());
         assertEquals(16,f.repo.slots.get(f.repo.p).getFirst().getCount());
     }
     @Test void startingAnotherAssessmentRetiresTheOldObservationBeforeReadingOrAskingConsent() {
         var f=new Fixture();f.inspect();UUID original=f.offering.selection().id();
-        assertNotNull(f.contextOwner.review(f.context,original,draft("8"),prices()));
+        assertNotNull(f.contextOwner.review(f.context,original,draft("8"),f.proof));
         int reads=f.repo.reads;f.addressed("Athena, I have an offering");
-        assertNull(f.contextOwner.observe(f.context,prices()),"old inspected context must not survive a new assessment request");
+        assertNull(f.contextOwner.observe(f.context,f.proof),"old inspected context must not survive a new assessment request");
         assertEquals(reads,f.repo.reads,"starting again does not inspect the next container");
-        f.follow("the chest I'm looking at");assertNull(f.contextOwner.observe(f.context,prices()));
-        f.follow("no");assertNull(f.contextOwner.observe(f.context,prices()));
-        assertNull(f.contextOwner.review(f.context,original,draft("16"),prices()));
+        f.follow("the chest I'm looking at");assertNull(f.contextOwner.observe(f.context,f.proof));
+        f.follow("no");assertNull(f.contextOwner.observe(f.context,f.proof));
+        assertNull(f.contextOwner.review(f.context,original,draft("16"),f.proof));
         assertEquals(16,f.repo.slots.get(f.repo.p).getFirst().getCount());
     }
     @Test void playerContextsAndReviewsAreIsolatedEvenWhenTheyShareTheSameCatalogue() {
@@ -108,15 +113,16 @@ class OfferingDialogueContextTest {
             public boolean verify(String context,java.util.function.Consumer<OfferingConversation.Assessment> completion) { return false; }
             public void tick() {} public void close() {}
         });
-        a.inspect();owner.assessed(a.offering);int reads=a.repo.reads;
-        assertNull(owner.observe(b.context,prices()));assertNull(owner.review(b.context,a.offering.selection().id(),draft("8"),prices()));
+        var shared=lease(prices());
+        a.inspect();owner.assessed(a.offering,shared);int reads=a.repo.reads;
+        assertNull(owner.observe(b.context,shared));assertNull(owner.review(b.context,a.offering.selection().id(),draft("8"),shared));
         assertEquals(reads,a.repo.reads,"a different player cannot trigger a read of this player's selected container");
-        b.inspect();owner.assessed(b.offering);
-        assertNull(owner.review(b.context,a.offering.selection().id(),draft("8"),prices()));
-        assertFalse(owner.observe(b.context,prices()).has("review"));
-        assertNotNull(owner.review(a.context,a.offering.selection().id(),draft("8"),prices()));
-        assertTrue(owner.observe(a.context,prices()).has("review"));assertFalse(owner.observe(b.context,prices()).has("review"));
-        owner.invalidate(a.context.source().playerId());assertNotNull(owner.observe(b.context,prices()));
+        b.inspect();owner.assessed(b.offering,shared);
+        assertNull(owner.review(b.context,a.offering.selection().id(),draft("8"),shared));
+        assertFalse(owner.observe(b.context,shared).has("review"));
+        assertNotNull(owner.review(a.context,a.offering.selection().id(),draft("8"),shared));
+        assertTrue(owner.observe(a.context,shared).has("review"));assertFalse(owner.observe(b.context,shared).has("review"));
+        owner.invalidate(a.context.source().playerId());assertNotNull(owner.observe(b.context,shared));
     }
     @Test void aLargeOfferingIsOmittedRatherThanTruncatedOrMoved() {
         var f=new Fixture();f.repo.pair();
@@ -128,7 +134,7 @@ class OfferingDialogueContextTest {
             bindTestComponents(items.get(i));
             f.repo.slots.get(i<27?f.repo.p:f.repo.q).set(i%27,new ItemStack(items.get(i)));
         }
-        f.inspect();assertNull(f.contextOwner.observe(f.context,prices()));
+        f.inspect();assertNull(f.contextOwner.observe(f.context,f.proof));
         for(int i=0;i<54;i++)assertEquals(1,f.repo.slots.get(i<27?f.repo.p:f.repo.q).get(i%27).getCount());
     }
     @Test void economicFeedbackUsesExactCeilingArithmeticWithoutFloatingPointOrAuthority() {
@@ -156,8 +162,8 @@ class OfferingDialogueContextTest {
         }
     }
     @Test void policyPruningClearsOldFeedbackAndForeignThreadsCannotInspectContainers() throws Exception {
-        var f=new Fixture();f.inspect();f.contextOwner.review(f.context,f.offering.selection().id(),draft("8"),prices());f.contextOwner.tick(null);assertNull(f.contextOwner.observe(f.context,prices()));
+        var f=new Fixture();f.inspect();f.contextOwner.review(f.context,f.offering.selection().id(),draft("8"),f.proof);f.contextOwner.tick(null);assertNull(f.contextOwner.observe(f.context,f.proof));
         f.inspect();int reads=f.repo.reads;var error=new java.util.concurrent.atomic.AtomicReference<Throwable>();
-        Thread t=new Thread(()->{try{f.contextOwner.observe(f.context,prices());}catch(Throwable x){error.set(x);}});t.start();t.join(2000);assertFalse(t.isAlive());assertInstanceOf(IllegalStateException.class,error.get());assertEquals(reads,f.repo.reads);
+        Thread t=new Thread(()->{try{f.contextOwner.observe(f.context,f.proof);}catch(Throwable x){error.set(x);}});t.start();t.join(2000);assertFalse(t.isAlive());assertInstanceOf(IllegalStateException.class,error.get());assertEquals(reads,f.repo.reads);
     }
 }
