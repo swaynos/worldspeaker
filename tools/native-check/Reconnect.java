@@ -9,7 +9,8 @@ import com.google.gson.JsonObject;
 class Native {
  public static void main(String[] args)throws Exception{
  int port=Integer.parseInt(args[1]);
- var base=StartupConfigTestFiles.createPrivate(Path.of(args[0]),Map.of("endpoint","wss://127.0.0.1:"+port,"companionPort",args[1],"agentId","zeus","characterId","zeus","characterDisplayName","Zeus"));
+ var player=UUID.randomUUID();
+ var base=StartupConfigTestFiles.createPrivate(Path.of(args[0]),Map.of("endpoint","wss://127.0.0.1:"+port,"companionPort",args[1],"agentId","zeus","characterId","zeus","characterDisplayName","Zeus","conversationAllowedPlayers",player.toString()));
  var dir=base.getParent();var file=dir.resolve("startup.json");
  Files.writeString(file,Files.readString(file).replace(dir.resolve("credential.txt").toString(),"peer.key"));
  Files.move(dir.resolve("credential.txt"),dir.resolve("peer.key"));
@@ -30,7 +31,7 @@ class Native {
  if(!client.isReady()||client.authenticatedPeerGeneration()==old)throw new Exception("no automatic reconnect");
  System.out.println("PASS Java reauthenticated after forced TCP drop, new generation");
  String req=UUID.randomUUID().toString(),inv=UUID.randomUUID().toString();
- var player=UUID.randomUUID();var event=new AttributedEvent("fixture-server","fixture-world","zeus","zeus",UUID.randomUUID(),UUID.randomUUID(),System.currentTimeMillis(),System.nanoTime(),"live","command",player,"Requester","minecraft:the_nether","Hello Zeus");
+ var event=new AttributedEvent("fixture-server","fixture-world","zeus","zeus",UUID.randomUUID(),UUID.randomUUID(),System.currentTimeMillis(),System.nanoTime(),"live","command",player,"Requester","minecraft:the_nether","Hello Zeus");
  if(!client.sendDialogueRequest(req,inv,event,UUID.randomUUID().toString(),null,null))throw new Exception("send refused");
  long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(22);
  while(!Files.exists(Path.of(args[0],"inflight"))&&System.nanoTime()<deadline) Thread.sleep(25);
