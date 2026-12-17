@@ -6,72 +6,47 @@ agents behind the scenes—no client installation required.
 
 ## Status
 
-**Minecraft target: the latest stable Minecraft Java Edition release**, not
-1.21.1. As of 2026-12-05, Mojang lists **26.3** as the latest stable release
-in its [official version manifest](https://launchermeta.mojang.com/mc/game/version_manifest_v2.json).
-Snapshots, pre-releases, and release candidates are excluded. The current
-deployment manifest selects 26.3; its source port has passed development build
-and live dialogue smoke checks. Formal qualification remains outstanding.
+**Development milestone: authenticated exchange demonstrated; NOT production
+deployed, release-qualified, or accepted.** On 2026-12-16, an authenticated
+Minecraft client negotiated with Zeus through a native channel on **stock
+OpenClaw 2026.12.4**, using `openai/gpt-6-luna`, medium reasoning and no fallbacks.
+The opt-in Minecraft policy collected 16 iron ingots from an explicitly agreed
+barrel and delivered one diamond to a separate adjacent barrel. Five unrelated
+dirt blocks remained untouched. Repeating confirmation produced no additional
+effects; the saved journal was complete with no outstanding obligations.
 
-For the current development handoff, see [next iteration](docs/NEXT-ITERATION.md).
-It records the ABIL-04 resume point, remaining verification and activation blockers.
+That demonstration used an **isolated restored copy** of an existing SMP world,
+not the live SMP server. Source revision `786e17b` was gameplay-tested;
+`795dc1b` subsequently clarified drafting once per player message and added a
+regression test. The wording correction has not been retested with live inference.
+See the [milestone qualification record](docs/qualification/authenticated-exchange-2026-12-16.md)
+for the exact evidence and its limits, and [next iteration](docs/NEXT-ITERATION.md)
+for the development-resumption guide.
 
-**Current candidate: UNQUALIFIED; development build and live smoke verified.** The selected
-candidate is Minecraft Java **26.3**, Fabric Loader **0.20.1**, Fabric API
-**0.169.0+26.3**, Java **25** / Temurin **25.0.5.1+2-LTS** on Linux x86-64, OpenClaw
-**2026.10.8**, and Node/npm **24.22.1 / 11.19.1**. The server mod, native
-OpenClaw channel companion, strict deployment contract, compatibility gate,
-local preflight, candidate packaging, and release refusal checks have source
-implementations. The selected build uses Gradle **9.8.2**, Fabric Loom **1.19.7**,
-Minecraft's **official** namespace, and the `jar` task.
+The pinned development target is Minecraft Java **26.3**, Fabric Loader
+**0.20.1**, Fabric API **0.169.0+26.3**, Java **25** / Temurin
+**25.0.5.1+2-LTS**, stock OpenClaw **2026.12.4**, and Node/npm
+**24.22.1 / 11.19.1**. Builds use Gradle **9.8.2**, Fabric Loom **1.19.7**,
+Minecraft's **official** namespace and the `jar` task. The selection is pinned,
+not a claim that 26.3 will remain the latest stable release. Review the
+[deployment manifest](compatibility/deployment.json) before changing versions.
 
-The candidate is **not a supported or qualified release**. On 2026-12-05,
-development verification passed Gradle `check`, 581 Java tests, 220 companion
-tests, the server-only verifier over 390 classes, and packaging-boundary checks
-after five Gradle execution sites migrated to `ExecOperations`. This does not
-establish candidate or release assembly success.
+The server-only production-mode JAR and native companion archive can be built
+independently. A production-mode artifact is not production approval. Full
+distribution, economy, recovery, multiplayer privacy, Voice Chat audio,
+performance and live administration qualification remain incomplete.
+Non-item abilities remain unavailable. The native Zeus character card is
+distinct from the historical, still-blocked God preset publication path.
 
-An authorized online-mode server accepted an authenticated vanilla 26.3 client.
-A `/worldspeaker ask` received an actual LAN-provider answer at 26.7 seconds;
-a natural follow-up recalled that answer at 26.9 seconds. Both prompts used
-`/no_think` and requested brief answers. These are individual development smoke
-observations, not general latency or conversation qualification. An earlier
-ordinary request timed out with the safe notice; its late result was not displayed.
-
-The live integration depends on an **experimental repaired OpenClaw build**, not
-stock OpenClaw. A separate host repair addressed expired supplemental reports:
-after more than 60 seconds, the live host logged omission of one ACK and two
-progress reports, and the next genuine provider reply succeeded. Formal pinned-Linux
-qualification and host workspace/bootstrap/memory isolation remain unverified.
-Persona use remains **INACTIVE / BLOCKED**, and both game abilities remain unavailable.
-
-The historical 1.21.1 local build and unit checks passed on macOS/ARM64 with
-Java 21.0.3 and Node/npm 24.15.0 / 11.12.1. That run performed no isolated server
-install, EULA acceptance, actual OpenClaw host load, vanilla-client test, or
-provider-backed conversation. The [current QA decision](docs/r01/qa/COMPAT-01.md)
-for that historical 1.21.1 candidate remains FAIL; its artifact pair is not
-eligible for T3–T6 or qualification. A fresh pinned rebuild is required first.
-The [historical builder report](docs/r01/build/COMPAT-01.md) preserves the earlier
-run and hashes; neither report qualifies the current 26.3 candidate.
-See the generated [administrator requirements](docs/compatibility.md).
-Players can read the [client and command guide](docs/player-compatibility.md).
-
-**Conversation privacy:** `/worldspeaker ask <text>` keeps its input out of public
-chat, but command input, local acknowledgements, and requester-targeted answers
-enter the same shared character/game context; they are not confidential between
-players. Natural-address and recognized follow-up input remains its original
-public Minecraft chat line, visible to other players. Reply targeting is not a
-privacy guarantee. Private administration is intended to stay separate and is
-not intentionally copied into gameplay, but actual OpenClaw
-workspace/bootstrap/memory isolation is unverified; stop deployment until
-actual-host evidence verifies it. See the [conversation context and privacy
-section of the player guide](docs/player-compatibility.md#conversation-context-and-privacy).
-Optional attention subscriptions are disabled by default; when explicitly enabled,
-bounded player-event facts can be attached only to a later admitted request by the
-same requester and enter that same shared gameplay context. Those facts may be
-processed by the configured agent and provider; they are not a private player
-channel. See the server and player guides for the captured fields, retention
-limits, and privacy boundary.
+**Conversation privacy:** natural-address input is ordinary public Minecraft
+chat. `/worldspeaker ask <text>` avoids that public input line; it does not make
+the external model or administrators unable to access the conversation. The
+native companion implements player-scoped session epochs and memory expiry,
+but genuine multiplayer isolation and the wider host's bootstrap, workspace,
+retention and administrative boundaries are not fully qualified. Historical
+player-guide references to a shared legacy session are not proof of the native
+channel's routing behavior. Do not promise confidential conversations or deploy
+on the strength of targeted replies or unit tests alone.
 
 Worldspeaker grows out of an existing RCON-based God character on a private
 Minecraft server. That prototype demonstrated the idea, but also exposed slow
@@ -148,12 +123,12 @@ bounded player observation and controlled lightning: visual-only by default,
 with separately authorized, capped, non-lethal single-target damage and no fire
 or secondary world mutations. Neither ability is implemented or available yet.
 
-These are design choices, not demonstrated capabilities. Exact integration
+Except for the bounded milestone described above, these are design choices, not demonstrated capabilities. Exact integration
 mechanisms and qualification evidence remain tracked in
 [open decisions](docs/open-decisions.md). Ordinary completion targets are
 distinct from first-response timing.
 
-## Proposed architecture
+## Architecture
 
 ```text
 Players <-> Minecraft server mod <-> OpenClaw integration <-> Character agent
@@ -167,12 +142,15 @@ actions. OpenClaw owns agent activity. The integration connects the two and
 keeps intentional public acknowledgements, progress, and answers separate from
 private operations.
 
-Replacing RCON alone will not solve the observed delays: the prototype's
-recorded game actions took about 140 ms, while replies could wait minutes.
-Queueing, conversation recognition, and stale context must be redesigned too.
+The native channel uses the supported stock OpenClaw SDK; it does not require
+a customized host or use RCON to authorize exchanges. Historical RCON latency
+and older host-repair findings remain useful context, not the current integration.
 
 ## Documentation
 
+- [Development handover and next engineering work](docs/NEXT-ITERATION.md)
+- [Authenticated exchange milestone and qualification limits](docs/qualification/authenticated-exchange-2026-12-16.md)
+- [Independent native builds](docs/native-independent-build.md)
 - [Product specification: actors, epics, stories, and acceptance criteria](docs/specification.md)
 - [Deterministic ability and permission contract](docs/ability-contract.md)
 - [Architecture and interaction design](docs/architecture.md)
@@ -184,10 +162,16 @@ Queueing, conversation recognition, and stale context must be redesigned too.
 
 ## Distribution
 
-`./gradlew assembleCandidate` is the candidate assembly entry point; successful
-assembly of the current 26.3 port has not been verified. The candidate remains
-explicitly unqualified. `./gradlew verifyReleaseCompatibility` refuses
-release assembly without approved evidence bound to the exact artifact pair.
+Use `gradle assembleProductionJar` with the exact pinned tools to build the
+server-only production-mode JAR, and `sh companion/native/build.sh` to build the
+native stock-OpenClaw companion. The Gradle wrapper JAR is absent; install the
+pinned Gradle distribution explicitly. Follow the
+[independent build instructions](docs/native-independent-build.md).
+
+`gradle assembleCandidate` is the separately guarded distribution entry point;
+full candidate qualification is incomplete. `gradle verifyReleaseCompatibility`
+refuses release assembly without approved evidence bound to the exact artifact
+pair. The milestone tag is a source checkpoint, not a supported release.
 The reproducible [God preset data ZIP](build/presets/worldspeaker-god-preset-v1.zip)
 is delivered as a candidate sidecar and inside the companion package. It is
 ordinary data, not a client resource pack, installer, or activation mechanism;

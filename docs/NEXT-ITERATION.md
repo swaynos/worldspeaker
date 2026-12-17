@@ -1,205 +1,200 @@
-# Next iteration: finish ability accounting verification
-
-Historical ability-accounting checkpoint: 2026-11-02; candidate status updated
-2026-12-05. This is an execution handoff, not release approval.
-
-**Target update (2026-12-05):** Minecraft now targets the **latest stable Java
-Edition release**, excluding snapshots, pre-releases, and release candidates;
-see the [current release check](../README.md#status). The selected candidate is
-26.3 / Java 25, with Temurin 25.0.5.1+2-LTS, Fabric Loader 0.20.1, Fabric API
-0.169.0+26.3, Gradle 9.8.2, Loom 1.19.7, and the official namespace (`jar` task).
-The source port passed development build and live dialogue smoke checks on
-2026-12-05. The current candidate remains **UNQUALIFIED**. The old 1.21.1 FAIL
-decision and the November test results below are historical evidence, not
-qualification of the port.
-
-The December development checks passed Gradle `check`, 581 Java tests, 220
-companion tests, the 390-class server-only verifier, and packaging-boundary
-checks after five Gradle execution sites migrated to `ExecOperations`.
-Candidate/release assembly success and formal pinned-Linux qualification are
-not established.
-
-An authorized online-mode server accepted an authenticated vanilla 26.3 client.
-A `/worldspeaker ask` received an actual LAN-provider answer at 26.7 seconds;
-a natural follow-up recalled that answer at 26.9 seconds. Both prompts used
-`/no_think` and requested brief answers. These individual smoke observations do
-not establish general latency or conversation qualification. An earlier ordinary
-request timed out with the safe notice, and its late result was not displayed.
-
-The live integration depends on an **experimental repaired OpenClaw build**,
-not stock OpenClaw. Its separate expired-supplemental-report repair was observed
-live after more than 60 seconds: the host logged omission of one ACK and two
-progress reports, and the next genuine provider reply succeeded. Actual-host
-qualification and workspace/bootstrap/memory isolation remain open; operational
-access details stay outside this repository. Persona use remains **INACTIVE /
-BLOCKED**, and both abilities remain unavailable.
+# Next iteration: continue from the authenticated exchange milestone
 
 ## Starting position
 
-- Nineteen of 49 stories have had stakeholder review. That is review coverage,
-  not a claim that 19 stories meet live acceptance.
-- All 24 escaped defects in [the defect ledger](../TEMP-R01-BUGS.md) have scoped
-  offline fix verification. Open QA findings are separate from escaped defects.
-- ABIL-04 accounting code and its repairs are present. Do not rebuild them from
-  scratch. Final combined QA and stakeholder review are still pending.
-- Both abilities remain **UNIMPLEMENTED / UNQUALIFIED / UNAVAILABLE**. Keep
-  `toolsAllow: []`, empty available features, and deny-only execution.
-- CHAR-02 private persona use remains **INACTIVE / BLOCKED**.
-- No story has final runtime acceptance. Existing work remains uncommitted.
+The development milestone demonstrated authenticated dialogue and an explicitly
+confirmed **16 iron ingots for one diamond** exchange in an isolated restored SMP
+world. Minecraft enforced valuation and container permissions, preserved unrelated
+contents, recorded both receipts and rejected duplicate effects. This is not live
+SMP deployment or production acceptance.
 
-Use [the specification](specification.md) and the entire
-[ability contract](ability-contract.md) as requirements. Use each QA report for
-current finding dispositions; old build counts and ledger introductions are
-historical snapshots, not the current acceptance decision.
+Implementation is committed through `795dc1b`; `786e17b` is the gameplay-tested
+revision. The later wording correction and stale/revised-draft regression passed
+offline tests but have not been retested with genuine inference. Do not rebuild
+the native integration or exchange foundations from scratch.
 
-## 1. Finish ABIL-04 with the original QA agent
+The annotated source checkpoint is
+`milestone/authenticated-exchange-2026-12-16`. Read the
+[qualification record](qualification/authenticated-exchange-2026-12-16.md)
+before interpreting test results or demonstration claims.
 
-Read these before any edit or test:
+The older ABIL-04 handover and customized-host instructions were superseded by
+this guide. Git history preserves them. Historical ability-contract and
+qualification documents remain evidence of their own scope, not acceptance of
+the current implementation.
 
-- [ABIL-04 plan](r01/plans/ABIL-04.md)
-- [Recovery/build checkpoint](r01/build/ABIL-04.md)
-- [Latest QA report](r01/qa/ABIL-04.md)
-- Fix records `docs/r01/fixes/R01-ABIL-04-QA-001.md` through `005.md`
+## Architecture and ownership
 
-Resume the original QA session using the private operational handoff. Do not
-silently replace the original QA agent or start a second build/test process
-after an uncertain interruption.
+- `src/main/java/org/worldspeaker/bootstrap/`: authenticated invocation,
+  addressing, acknowledgements, publication and offering dialogue.
+- `src/main/java/org/worldspeaker/economy/`: server-selected containers,
+  immutable economic revisions, exact item plans, consent, durable exchange
+  journal, world effects and recovery.
+- `companion/src/native.mjs`: stock OpenClaw native channel, player-session
+  routing, guarded request-scoped tools and final-response delivery.
+- `companion/src/player-memory.mjs`: private player-scoped memory epochs,
+  retention and revocation.
+- `companion/src/world-observation.mjs`: bounded observations and nonbinding
+  draft terms. Model output never grants execution authority.
+- `companion/src/discord-admin.mjs`: current channel-posting permission checks
+  and administration. A separate administrator allowlist is not the policy.
+- `economy/`: private operator, registry/snapshot assessment, rational valuation,
+  policy configuration and authenticated management endpoints. Checked-in
+  configuration is generic starting data, not a production operator workspace.
 
-Historical independent checkpoint (2026-11-02):
+Deploy the independently built Fabric mod on the Minecraft host and the native
+companion on a separate stock OpenClaw host. Keep private startup configuration,
+certificates, credentials, catalogue state and memory outside distributed source.
+Keep historical customized OpenClaw recovery separate; do not patch either host
+distribution to restore this milestone.
 
-| Check | Verified scope |
-| --- | --- |
-| Subprocess helper | 10/10 tests |
-| Toolchain guard | 5/5 tests; nested Java test run 545/545 |
-| Server-only verifier tests | 26/26 tests |
-| ACK/outage lifecycle regression | Five separate passing repetitions |
-| Focused Java regression suite | 74/74 tests |
+## Reproduce the build and checks
 
-These historical checks are separate from the December development `check` and
-companion results above. Neither checkpoint establishes completion of the full
-serial tooling run or the remaining ABIL-04 QA matrix. The historical attempt
-to resume those gates failed at the agent backend; that attempt produced no
-project test result.
+Use a fresh clone of the milestone tag. Required tools are Temurin
+25.0.5.1+2-LTS, Gradle 9.8.2, Node 24.22.1, npm 11.19.1 and Python 3.9 or later.
+The selected runtime is Minecraft 26.3, Fabric Loader 0.20.1, Fabric API
+0.169.0+26.3 and stock OpenClaw 2026.12.4. Version changes require compatibility
+review; do not silently substitute current releases.
 
-### Remaining QA work
-
-- [ ] Run the complete gates below, sequentially, with actual exit codes.
-- [ ] Exercise the remaining owner-level shared-limit matrix: different grants,
-  aliases, visual/damage mode, fresh query IDs, connections and sessions must not
-  reset requester/target/character limits or invocation consumption.
-- [ ] Check cancellation/revocation versus start, charged failures, unknown task
-  liveness, unknown outcomes beyond cooldown, and rejection without partial holds.
-- [ ] Confirm the normal private issuer performs a transient accounting hold and
-  release, without charges, world work, result publication or an execution permit.
-- [ ] Retain failed child logs and JUnit XML before reruns. Record untested cases
-  explicitly. Do not waive an earlier failure because a later run passes.
-- [ ] Have the original QA agent record per-finding dispositions and decide
-  whether the offline scope is clear for stakeholder review.
-
-Run the next fresh stakeholder review only after code defects clear. Log new
-escapes in `TEMP-R01-BUGS.md`, with expected behavior, observed behavior and exact
-reproduction steps. Give each defect a fresh builder and return its fix to the
-same original QA agent. Keep runtime acceptance separate from offline clearance.
-
-## 2. Build ABIL-05 after the ABIL-04 handoff
-
-Use [the existing ABIL-05 plan](r01/plans/ABIL-05.md); refresh its stale dependency
-and temporary-runtime notes before implementation. Do not repeat completed work.
-
-Deliver bounded Java result encoding, exact Java/TypeScript byte parity, closed
-local decisions and fail-closed delivery eligibility. Keep these concepts separate:
-
-1. A local parse/policy/limit decision.
-2. An authoritative query result or action outcome.
-3. A delivery attempt, handoff, or uncertain delivery.
-
-Do not manufacture authoritative UUIDs from configured ASCII binding IDs. Do not
-emit success from typed validation, reservation or submission alone. Keep private
-results out of shared gameplay history and keep production result delivery
-unavailable until its identity, WORLD/STATE and supported SDK isolation prerequisites
-are satisfied. Complete the story's builder, QA, repair and stakeholder cycle.
-
-## 3. Prepare WORLD-01, then continue the catalogue
-
-Use [the existing WORLD-01 plan](r01/plans/WORLD-01.md). Reconcile its older
-active-builder instructions with the actual completed ABIL-04/05 interfaces.
-
-Before authoritative publication, record decisions for:
-
-- Stable server/world-instance/character UUID mapping, including restore,
-  migration, conflict and mapping-loss behavior.
-- The v1 `holdingItem` projection. The current contract has one identifier and
-  uses `minecraft:air` for empty; do not silently add off-hand or null fields.
-- A supported, qualified request-scoped private result path in OpenClaw. The
-  current shared group history and targeted player chat do not prove isolation.
-
-Implement bounded current-state reads behind the trusted owner/provider boundary;
-never load chunks, scan inventory or expose protected facts through shared context
-as a workaround. Keep activation blocked while required prerequisites are absent.
-
-Then continue WORLD-02–04, CHAT-01–04, INT-01–04, STATE-01–05, OPS-01–05 and
-DIST-01–04. Check dependency order against the specification before each story.
-Existing code that touches a later story is not that story's completed review.
-
-## 4. Keep these gates open
-
-| Gate | Required treatment |
-| --- | --- |
-| RESP-04 QA-005 | Historical fairness failure; cause unknown. Withhold stakeholder review until genuinely resolved. |
-| ABIL-03 QA-002 | Historical diagnostic/lifecycle failures; cause unknown. Withhold stakeholder review. |
-| CHAR-02 | No qualified private-guidance publication control. Do not activate persona use. |
-| WORLD/STATE | No qualified ability execution, durable action accounting, recovery or authoritative result production. |
-| Actual-host privacy | Development dialogue smoke passed with an experimental repaired host, not stock OpenClaw; formal host qualification remains open. Verify workspace/bootstrap/memory separation and private result access; prompts and sentinel tests are not guarantees. |
-| Live qualification | Host access authorization is not qualification. Minecraft/EULA, clients/accounts, providers/budget and human tests remain subject to their explicit operational authorization scopes on the pinned platform. |
-
-No retry may silently weaken these boundaries, enable a tool, invent a provider,
-refund unknown effects, replay uncertain work or label blocked evidence passed.
-
-## Verification procedure
-
-Use the exact Node 24.22.1 / npm 11.19.1 and Java 25 / Temurin 25.0.5.1+2-LTS
-versions selected in the deployment manifest. Provision verified runtimes
-privately and set `NODE_BIN` and `JAVA_HOME` to their local installation
-directories; do not publish those paths here or use version shims.
-
-From the repository root, run each command separately and in order:
+Put the actual pinned executables on `PATH` and set `JAVA_HOME`. The checked-in
+Gradle wrapper lacks its JAR; use the installed Gradle executable. From the
+repository root:
 
 ```sh
-: "${NODE_BIN:?Set the verified Node bin directory privately}"
-: "${JAVA_HOME:?Set the verified JDK home privately}"
-JAVA_DEV="$JAVA_HOME"
-env PATH="$NODE_BIN:$JAVA_DEV/bin:$PATH" JAVA_HOME="$JAVA_DEV" node --version
-env PATH="$NODE_BIN:$JAVA_DEV/bin:$PATH" JAVA_HOME="$JAVA_DEV" npm --version
-env PATH="$NODE_BIN:$JAVA_DEV/bin:$PATH" JAVA_HOME="$JAVA_DEV" java -version
-env PATH="$NODE_BIN:$JAVA_DEV/bin:$PATH" JAVA_HOME="$JAVA_DEV" ./gradlew --offline --no-daemon --console=plain --max-workers=1 -PlocalDevelopment=true --rerun-tasks check compatLoadHarnessJar
-env PATH="$NODE_BIN:$JAVA_DEV/bin:$PATH" JAVA_HOME="$JAVA_DEV" npm --prefix companion run typecheck
-env PATH="$NODE_BIN:$JAVA_DEV/bin:$PATH" JAVA_HOME="$JAVA_DEV" npm --prefix companion test
-env PATH="$NODE_BIN:$JAVA_DEV/bin:$PATH" JAVA_HOME="$JAVA_DEV" node --test --test-concurrency=1 tools/abilities/*.test.mjs tools/compat/*.test.mjs tools/dialogue/*.test.mjs tools/presets/*.test.mjs
+npm ci --prefix tools --ignore-scripts --no-audit --no-fund
+npm ci --prefix companion --ignore-scripts --no-audit --no-fund
+node tools/abilities/generate-ability-contracts.mjs
+node tools/unicode/generate-public-body-unicode.mjs
+export WORLDSPEAKER_TEST_GRADLE="$(command -v gradle)"
+export WORLDSPEAKER_TEST_VOICE_JAR=/absolute/path/to/reviewed/voicechat.jar
+gradle --offline --no-daemon --max-workers=1 -PlocalDevelopment=true --rerun-tasks check compatLoadHarnessJar
+npm run test:economy
+npm --prefix companion run typecheck
+npm --prefix companion test
+gradle --offline --no-daemon --max-workers=1 assembleProductionJar
+node --test --test-concurrency=1 tools/compat/verify-server-only.test.mjs
+node --test --test-concurrency=1 tools/abilities/*.test.mjs tools/compat/*.test.mjs tools/dialogue/*.test.mjs tools/presets/*.test.mjs
+sh companion/native/build.sh
+sh tools/native-check/discord.sh
 git diff --check
 ```
 
-For agent tools, environment changes do not persist between shell calls: set the
-variables and apply the prefix in each invocation. Run no Gradle checks concurrently;
-some Node tooling launches Gradle itself. Allow a finite adequate outer budget,
-capture private bounded logs and the actual root exit status, and preserve failure
-evidence. A `BUILD SUCCESSFUL` line without a completed process is not a full gate.
-If interrupted, inspect ownership and existing results before retrying. Do not kill
-unrelated processes or automatically replay uncertain non-idempotent actions.
+An uncached machine needs network access for the locked npm and Gradle
+dependencies before an offline invocation can succeed. Do not copy generated
+outputs from an old developer checkout. Java tests need the reviewed Simple
+Voice Chat distribution; inspect JUnit XML for skips rather than assuming that
+a zero exit code exercised voice compatibility. Never run Gradle or Node suites
+that launch Gradle concurrently. Capture complete exit codes and preserve failed
+logs before retrying.
 
-The historical macOS/Temurin 21.0.3 results above remain local development evidence
-for the old baseline only. New local-development results do not qualify the
-current Linux x86-64 / Temurin 25.0.5.1+2-LTS candidate or authorize deployment.
+`assembleProductionJar` must run without `-PlocalDevelopment=true`; verify the
+packaged `LOCAL_DEVELOPMENT_ALLOWED` constant is the string `false`.
+Follow [independent native builds](native-independent-build.md) for separate
+Minecraft and plugin source inputs, packaged-host verification and its limits.
+The Discord harness uses synthetic interactions and disposable mutual-TLS
+operator state, not human-issued Discord messages.
 
-## Iteration workflow and handoff
+## Reproduce gameplay safely
 
-- Fresh planner: GPT-6.1 Sol, high. Fresh builder and original QA: GPT-6 Luna, max.
-- Fresh builder for each defect; reuse that story's original QA for its fix.
-- Fresh stakeholder reviewer: GPT-6.1 Sol, default, after offline code clearance.
-- Use short bounded work units and checkpoint completed work before long runs.
-- Update [the status record](r01/STATUS.md), the owning QA/build reports and the
-  escaped-defect ledger without erasing original failures or scope limits.
-- Preserve user work. This handoff grants no staging, commits, release publication
-  or additional live access; existing experimental host authorization remains
-  scoped operationally. Do not change `.gitignore` or force-add ignored reports.
-- Exit this iteration with an honest ABIL-04 disposition and an explicit ABIL-05
-  handoff, or a precise retained blocker. Do not call the overall product complete.
+The private milestone evidence on the engineering host retains the isolated
+launcher, gateway/server preparation and guarded authenticated-client input
+harnesses. It also records endpoint, identity and runtime details that do not
+belong in this public repository. The evidence entry point is the
+`authenticated-exchange-2026-12-16` directory under
+`worldspeaker-verification/milestones/`; use its `README.md` and checksums.
+Temporary candidate checkouts and deployed test credentials are not prerequisites.
+
+1. Restore a current world backup into an isolated server directory and use a
+   separate port, online-mode authentication and an explicit test whitelist.
+   Never perform interruption/corruption drills in the live world.
+2. Build both packages from the selected revision. Create fresh private WSS
+   credentials and correctly scoped TLS certificates. Credential text must be
+   canonical unpadded encoding, without a trailing newline.
+3. Provision the stock gateway's memory directory before startup, owned by its
+   user with mode `0700`. Use private config files with mode `0600`.
+4. Bind the dedicated Zeus agent to the native channel with
+   `openai/gpt-6-luna`, medium reasoning and no fallbacks, using the existing
+   authorized provider route. Never copy its authentication into source.
+5. Prepare and activate a private catalogue. Enable the production exchange
+   adapter explicitly with `-Dworldspeaker.exchange.enabled=true`. Wait for
+   the actual registry, policy revision and authenticated peer to become ready.
+6. Prepare a source barrel with 16 iron ingots in slot 0 and five dirt in slot
+   8, plus a separate empty adjacent reward barrel in the same chunk. Record
+   the authenticated player's inventory and both containers before acting.
+7. Join with the existing authenticated Minecraft test client. Check its
+   endpoint, focused window and authorized player UUID before any automation.
+   Address Zeus, identify the looked-at barrel and consent to assessment.
+8. Negotiate 16 iron ingots for one diamond. Minecraft must issue the exact
+   payment, destination, transaction UUID and explicit acceptance command.
+   Assessment consent is not collection consent.
+9. Submit `/worldspeaker ask accept exchange <transaction UUID>` before its
+   expiry. Verify the player-visible outcome, both containers, both receipts,
+   journal `COMPLETED` state and zero outstanding obligations.
+10. Repeat acceptance once and verify exactly one reward and no further
+    collection. Preserve the five unrelated dirt blocks and player inventory.
+    Capture denial/cancellation paths separately; never replay an uncertain
+    operation just because an input harness timed out.
+
+The first attempt at eight iron ingots failed valuation: iron was valued at
+`1/16` diamond-equivalent, so eight iron equalled only half a diamond. Sixteen
+iron met the configured parity floor. Do not change the economy to make the
+old underpayment example pass.
+
+## Recommended next engineering work
+
+Start by giving Zeus bounded, authorized inspected-offering and economic-review
+context, then demonstrate natural revised negotiations with genuine inference.
+The model currently lacks the inspected barrel context; the once-per-message
+wording correction alone does not prove that counteroffers are now usable.
+
+Then continue in dependency order:
+
+1. **Authority freshness and recovery:** invalidate stale selections and revoked
+   policy before effects; distinguish operator-save acknowledgement from
+   Minecraft-thread activation. Preserve paid obligations across catalogue
+   replacement and interrupted payment/reward saves.
+2. **Transaction coverage:** multi-slot and mixed-material payments, explicit
+   separately authorized destinations, supported modified-item handling and
+   deliberate treatment of shared containers. Current planning is one payment
+   item, one reward item and a single slot, with the first accessible separate
+   adjacent destination in the same chunk.
+3. **Economy:** reconcile coverage counts; complete acquisition values,
+   classifications, economic-cycle/exploit analysis, configurable pricing and
+   progression-sensitive reward restrictions. The parity floor is exact
+   rational arithmetic. Suggested negotiation bands and timeouts are not
+   approved economic requirements.
+4. **Administration and persistence:** qualify current Discord posting rights
+   for every operation, real human-issued commands, revocation, obligation
+   administration, memory restart/expiry and cross-player isolation.
+5. **Release qualification:** restored-world recovery and rollback, independent
+   installation, real multiplayer privacy, genuine Simple Voice Chat audio and
+   representative player-visible latency under documented workload/failures.
+6. **Production:** refresh and restore-check backups; rehearse deployment and
+   rollback; deploy only under the relevant authorization; demonstrate live
+   behavior and obtain explicit owner acceptance. Only then retire the two
+   existing sandboxes and verify independence from them and the engineering host.
+
+Non-item rewards are deferred. Never collect from player inventory. Model drafts,
+component tests, simulated interactions and package installation are not proof
+of a genuine gameplay outcome or production acceptance. Do not automatically
+retry effects with uncertain outcomes.
+
+## Failure and recovery
+
+Keep failed runs distinct. The milestone preparation fixed two real startup
+problems: newline-terminated peer credentials and an absent private memory
+directory. Preserve logs and inspect process/port ownership before retrying.
+`HOME` changes in the retained pinned build environment affect Git identity and
+tool caches; perform repository commits using the normal account environment.
+
+Before changing journal or receipt handling, reproduce the relevant restored
+world drills and inspect both durable world attachments and journal stages.
+Never erase an obligation, invent a refund or re-grant a reward to obtain a
+green test. Use the existing console-only reconciliation boundary and its
+authorization tests, not arbitrary world edits in production.
+
+Source history, a verified recovery bundle, qualification evidence and the final
+build artifacts are retained on the engineering host. The historical customized
+OpenClaw recovery repository and production backups remain separate. The live
+SMP, both existing sandboxes, stock OpenClaw agents and authentication are outside
+this milestone's cleanup boundary.
