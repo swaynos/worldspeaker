@@ -138,10 +138,15 @@ public final class ServerServices {
         if (exchangeOwner != null) exchangeOwner.invalidateSource(source);
         if (offerings != null) offerings.invalidateSource(source);
     }
+    public synchronized com.google.gson.JsonObject observeOffering(net.minecraft.server.MinecraftServer server,
+            org.worldspeaker.bootstrap.InteractionIngress.SourceFacts source) {
+        return active.get() && ownsServer(server) && WorldspeakerServer.isActiveServiceOwner(this) && exchangeOwner!=null
+                ? exchangeOwner.observe(source) : null;
+    }
     public synchronized void receiveDraft(SmokeConversation sender, org.worldspeaker.bootstrap.InteractionIngress.SourceFacts source,
-                                          GameLoopMailbox.TerminalFrame frame) {
+                                          GameLoopMailbox.TerminalFrame frame, java.util.UUID observedSelection) {
         if (active.get() && sender==conversation && sender!=null && exchangeOwner!=null &&
-                WorldspeakerServer.isActiveServiceOwner(this)) exchangeOwner.receive(source,frame);
+                WorldspeakerServer.isActiveServiceOwner(this)) exchangeOwner.receive(source,frame,observedSelection);
     }
     public synchronized void tickOfferings() {
         if (!active.get()) return;

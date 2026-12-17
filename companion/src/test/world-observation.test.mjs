@@ -53,3 +53,38 @@ test('sky rechecks the requesting player, run, account and transport lease on ex
  f.turn.live=()=>false;await assert.rejects(tool.execute('disconnected',{}));
  assert.equal(f.turn.skyRead,undefined);
 });
+
+test('offering observation is read-only, request-scoped, single-use and absent without explicit server context',async()=>{
+ const find=f=>f.bind().find(t=>t.name==='worldspeaker_offering');
+ assert.equal(find(fixture()),undefined);
+ const f=fixture();f.turn.offering={playerId:'alice',dimension:'minecraft:the_end',asOf:'request_dispatch',items:[{id:'minecraft:iron_ingot',count:'16',modified:false}]};
+ const tool=find(f);assert.ok(tool,'authorized assessed offering must be available to Zeus');
+ await assert.rejects(tool.execute('target',{player:'bob'}));
+ await assert.rejects(tool.execute('abort',{},AbortSignal.abort()));
+ const result=await tool.execute('read',{});assert.deepEqual(result.details,f.turn.offering);
+ result.details.items[0].count='999';assert.equal(f.turn.offering.items[0].count,'16');
+ await assert.rejects(tool.execute('repeat',{}));
+ const g=fixture();g.turn.offering=f.turn.offering;const stale=find(g);g.turn.live=()=>false;
+ await assert.rejects(stale.execute('late',{}));
+});
+
+test('offering tools cannot be retargeted, recalled or reused after their prepared run expires',async()=>{
+ const attach=f=>{f.turn.offering={playerId:'alice',dimension:'minecraft:the_end',items:[{id:'minecraft:iron_ingot',count:'16',modified:false}]};return f.bind().find(t=>t.name==='worldspeaker_offering')};
+ for(const patch of [{requesterSenderId:'bob'},{runId:'replacement'},{agentAccountId:'other'},
+   {nativeChannelId:'foreign'},{backgroundRun:true},{memoryFlush:true},{conversationRecall:true},
+   {messageChannel:'discord'},{sessionKey:'another'},{agentId:'other'}]){
+  const f=fixture(),tool=attach(f);Object.assign(f.ctx,patch);
+  await assert.rejects(tool.execute('read',{}));assert.equal(f.turn.offeringRead,undefined);
+ }
+ for(const patch of [{terminal:true},{sent:true},{failed:true},{live:()=>false},{run:undefined},{run:'other'}]){
+  const f=fixture(),tool=attach(f);Object.assign(f.turn,patch);
+  await assert.rejects(tool.execute('read',{}));assert.equal(f.turn.offeringRead,undefined);
+ }
+ for(const patch of [{playerId:'bob'},{dimension:'minecraft:overworld'}]){
+  const f=fixture();attach(f);Object.assign(f.turn.offering,patch);
+  assert.equal(f.bind().find(t=>t.name==='worldspeaker_offering'),undefined);
+ }
+ const f=fixture(),tool=attach(f);f.turn.offering.items[0].count='999';
+ assert.equal((await tool.execute('read',{})).details.items[0].count,'16','only the captured snapshot is returned');
+ const g=fixture(),stale=attach(g);g.pending.set('s',{...g.turn});await assert.rejects(stale.execute('late',{}));
+});

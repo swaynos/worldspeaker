@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "deploymentId": "mc263-fabric-r01",
-  "manifestRevision": "mc263-native-03",
+  "manifestRevision": "mc263-native-04",
   "mod": {
     "id": "worldspeaker",
     "version": "0.1.0-dev.1"

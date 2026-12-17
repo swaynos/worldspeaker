@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "playerId": "00000000-0000-4000-8000-000000000005",
+  "dimension": "minecraft:overworld",
+  "selectionId": "00000000-0000-4000-8000-000000000091",
+  "catalogue": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "asOf": "request_dispatch",
+  "items": [
+    {
+      "id": "minecraft:iron_ingot",
+      "count": "16",
+      "modified": false
+    },
+    {
+      "id": "minecraft:dirt",
+      "count": "5",
+      "modified": false
+    }
+  ],
+  "review": {
+    "draft": {
+      "intent": "counter",
+      "payment": "minecraft:iron_ingot",
+      "paymentCount": "8",
+      "reward": "minecraft:diamond",
+      "rewardCount": "1"
+    },
+    "outcome": "INSUFFICIENT",
+    "minimumPaymentCount": "16"
+  }
+}

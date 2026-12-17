@@ -155,7 +155,7 @@
         "bindHost": { "const": "127.0.0.1" },
         "port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
         "deploymentId": { "const": "mc263-fabric-r01" },
-        "manifestSha256": { "const": "1de578121559fd8453e2de72fc0a33888c8b22870cc30af3728d9d78e1110aaf" }
+        "manifestSha256": { "const": "52e7c13e9e700336969c95282f53e235aa7b2f1e46319f0b3a4214d152a4040e" }
       }
     },
     "abilityPolicy": {

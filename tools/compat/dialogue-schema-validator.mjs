@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import {validateOfferingObservation} from '../../companion/dist/protocol.js';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -29,6 +30,12 @@ export function createDialogueSchemaValidator(schema, metaSchema) {
         metaSchema?.allOf?.[1]?.properties?.worldspeakerPublicBodyUnicodeVersion?.const !== PUBLIC_BODY_UNICODE_VERSION ||
         metaSchema?.allOf?.[1]?.properties?.worldspeakerPublicBodyUnicodeDataSha256?.const !== PUBLIC_BODY_UNICODE_DATA_SHA256)) {
     throw new Error('dialogue schema requires the registered Worldspeaker Draft 2020-12 vocabulary');
+  }
+
+  if (version==='5' && schema?.$defs?.request?.properties?.offering &&
+      (schema.$defs.request.worldspeakerOfferingContext!==true ||
+       metaSchema?.allOf?.[1]?.properties?.worldspeakerOfferingContext?.const!==true)) {
+    throw new Error('offering context requires the registered requester-bound observation vocabulary');
   }
 
   const ajv = new Ajv2020({ allErrors: true, strict: true });
@@ -99,10 +106,19 @@ export function createDialogueSchemaValidator(schema, metaSchema) {
   });
   ajv.addKeyword({
     keyword: 'worldspeakerMaxUtf8Bytes',
-    type: 'array',
+    type: ['array','object'],
     schemaType: 'number',
     metaSchema: { type: 'integer', minimum: 0 },
     validate: (limit, value) => Buffer.byteLength(JSON.stringify(value), 'utf8') <= limit,
+  });
+
+  ajv.addKeyword({
+    keyword:'worldspeakerOfferingContext', type:'object', schemaType:'boolean', metaSchema:{const:true},
+    validate:(_enabled,frame)=>{
+      if(!Object.hasOwn(frame,'offering'))return true;
+      try { validateOfferingObservation(frame.offering,frame.event?.playerId,frame.event?.dimension);return true; }
+      catch { return false; }
+    },
   });
 
   ajv.addMetaSchema(metaSchema);

@@ -83,6 +83,8 @@ public final class OfferingConversation implements AutoCloseable {
         boolean verify(String context, Consumer<Assessment> completion);
         /** Read-only handoff after successful publication. Never constitutes consent to exchange. */
         default void assessed(AssessedOffering offering) {}
+        /** An explicit new assessment retires prior observation/draft context before any container read. */
+        default void assessmentStarted(Context actor) {}
         void tick();
         void close();
     }
@@ -251,6 +253,7 @@ public final class OfferingConversation implements AutoCloseable {
         if (turn == Turn.CANCEL) pending.remove(player);
         Session s = live(context, capture.capturedAtNanos(), access.now());
         if (turn == Turn.BEGIN && addressed) {
+            access.assessmentStarted(context);
             invalidate(player);
             if (sessions.size() >= MAX_SESSIONS) { publisher.send("I can't consider another offering right now."); return; }
             s = new Session(context);

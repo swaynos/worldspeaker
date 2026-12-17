@@ -43,6 +43,13 @@ export function observationTools(pending, ctx, validateDraft) {
       return {weather,light,asOf:'request_dispatch'};
     }));
   }
+  if (turn.offering && turn.offering.playerId===turn.player && turn.offering.dimension===turn.dimension) {
+    const captured=structuredClone(turn.offering);
+    tools.push(tool('worldspeaker_offering','Read the explicitly assessed world-container offering at request dispatch. Not live inventory. Read this before negotiating. Economic review is only a comparison of the named hypothetical draft; APPROVED is not a container plan, agreement, consent or proof of payment/delivery. A new server-issued agreement and explicit player confirmation remain necessary.',()=>{
+      if(turn.offeringRead)throw Error('Observation unavailable');
+      turn.offeringRead=true;return structuredClone(captured);
+    }));
+  }
   if (validateDraft) {
     const item={type:'string',maxLength:96,pattern:'^[a-z0-9_.-]+:[a-z0-9_./-]+$'};
     const count={type:'string',pattern:'^[1-9][0-9]{0,8}$'};

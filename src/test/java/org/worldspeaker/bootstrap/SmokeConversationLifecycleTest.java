@@ -67,6 +67,27 @@ class SmokeConversationLifecycleTest {
     private static final String CHALLENGE = "ERERERERERERERERERERERERERERERERERERERERERE";
     private static final String SERVER_EPOCH = "00000000-0000-4000-8000-000000000019";
 
+    @ParameterizedTest @ValueSource(strings={"observed","absent"})
+    void draftHandoffUsesOnlyTheSelectionCapturedForItsOwnForwardedRequest(String mode) throws Exception {
+        try(Harness h=new Harness(30,false,(InvocationRateLimiter)null,true)) {
+            var observation=JsonParser.parseString(Files.readString(Path.of("compatibility/offering-observation-v1-fixture.json"))).getAsJsonObject();
+            observation.addProperty("playerId",h.playerId.toString());
+            UUID original=UUID.fromString(observation.get("selectionId").getAsString());
+            if(mode.equals("observed"))h.game.negotiationObservation=observation;
+            h.admit("Please revise that hypothetical offering");h.tickAt(START_NANOS);
+            var request=h.awaitFrame("dialogue.request");
+            assertEquals(mode.equals("observed"),request.has("offering"));
+            if(mode.equals("observed")) {
+                assertEquals(original.toString(),request.getAsJsonObject("offering").get("selectionId").getAsString());
+                h.game.negotiationObservation.addProperty("selectionId",UUID.randomUUID().toString());
+            }
+            h.sendAnswer(request,"These terms remain hypothetical.",observation.getAsJsonObject("review").getAsJsonObject("draft"));
+            h.tickCurrentTime();
+            assertEquals(mode.equals("observed")?List.of(original):List.of(),h.game.receivedDraftSelections,
+                    "a later server selection cannot replace the original request selection; no observation means no draft handoff");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings={"answer", "failure", "ack", "progress", "unknown"})
     void interveningCompanionPublicationCancelsTheOfferingQuestionAtActualDelivery(String kind) throws Exception {
@@ -2445,8 +2466,10 @@ class SmokeConversationLifecycleTest {
                     "a peer restart produces a different authenticated generation");
         }
 
-        void sendAnswer(JsonObject request, String text) {
+        void sendAnswer(JsonObject request, String text) { sendAnswer(request,text,null); }
+        void sendAnswer(JsonObject request, String text, JsonObject draft) {
             JsonObject frame = new JsonObject();
+            if(draft!=null)frame.add("draft",draft.deepCopy());
             frame.addProperty("type", "dialogue.message");
             frame.addProperty("protocol", DeploymentFacts.PROTOCOL);
             frame.addProperty("messageId", UUID.randomUUID().toString());
@@ -2669,6 +2692,15 @@ class SmokeConversationLifecycleTest {
 
     static final class FakeGamePort implements SmokeConversation.GamePort {
         org.worldspeaker.economy.OfferingFixture offering;
+        JsonObject negotiationObservation;
+        final List<UUID> receivedDraftSelections=new java.util.ArrayList<>();
+        @Override public JsonObject offeringObservation(InteractionIngress.SourceFacts source) {
+            return negotiationObservation!=null && source.authenticatedPlayer() &&
+                    source.playerId().toString().equals(negotiationObservation.get("playerId").getAsString())
+                    ? negotiationObservation.deepCopy() : null;
+        }
+        @Override public void receiveDraft(SmokeConversation sender,InteractionIngress.SourceFacts source,
+                GameLoopMailbox.TerminalFrame frame,UUID observedSelection) { receivedDraftSelections.add(observedSelection); }
         @Override public OfferingConversation offeringController() { return offering==null?null:offering.controller; }
         private final Map<UUID, FakePlayer> playersById = new ConcurrentHashMap<>();
         private final Map<FakePlayer, UUID> idsByPlayer = new ConcurrentHashMap<>();

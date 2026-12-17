@@ -11,10 +11,12 @@ is not enabled. Preserve both existing sandboxes. See the
 [private deployment record](qualification/private-conversational-2026-12-17.md)
 and [operational runbook](private-conversational-operation.md).
 
-The engineering suggestions below describe deferred continuation, not authority
-to resume in-game automation or enable exchanges. The installed runtime packages
-are the retained milestone artifacts; subsequent source changes repair the native
-lifecycle fixture and document installation, not gameplay runtime behavior.
+The owner subsequently directed offline engineering to continue. This does not
+authorize in-game automation or enabling exchanges. The installed runtime packages
+remain the retained milestone artifacts. Source-only work now adds bounded,
+request-scoped offering observations, private exact economic feedback and
+selection-bound draft handling; see the [offering-context contract](offering-context.md).
+It is not installed or accepted, and genuine revised negotiation remains unverified.
 
 ## Starting position
 
@@ -167,10 +169,12 @@ old underpayment example pass.
 
 ## Recommended next engineering work
 
-Start by giving Zeus bounded, authorized inspected-offering and economic-review
-context, then demonstrate natural revised negotiations with genuine inference.
-The model currently lacks the inspected barrel context; the once-per-message
-wording correction alone does not prove that counteroffers are now usable.
+Finish and qualify the source-only inspected-offering/economic-review extension
+before any separately authorized paired upgrade. The installed model still lacks
+that context. Offline checks can establish parsing, permission freshness, exact
+minimum-payment arithmetic, replacement-selection rejection and observation-tool
+lease boundaries, but do not prove that natural counteroffers work with genuine
+inference. Do not resume a gameplay demonstration without explicit permission.
 
 Then continue in dependency order:
 

@@ -121,10 +121,14 @@ public final class DialogueEnvelope {
         }
         frame.add("progressContext", progressBatch);
         validateRequest(frame, event.playerId().toString(), null, abilityPolicyRevision);
-        if (frame.toString().getBytes(StandardCharsets.UTF_8).length > 16 * 1024) {
-            throw new IllegalArgumentException("dialogue request exceeds the frame budget");
-        }
+        validateFrameBudget(frame);
         return frame;
+    }
+
+    /** The complete wire object, including optional observations, shares one fixed UTF-8 budget. */
+    public static void validateFrameBudget(JsonObject frame) {
+        if (frame==null || frame.toString().getBytes(StandardCharsets.UTF_8).length>16*1024)
+            throw new IllegalArgumentException("dialogue request exceeds the frame budget");
     }
 
     public static JsonObject eventJson(AttributedEvent event) {
@@ -165,6 +169,10 @@ public final class DialogueEnvelope {
             if (!"minecraft:overworld".equals(string(object(frame,"event"),"dimension")) ||
                     !string(frame,"sky").matches("(clear|rain|thunder)_(bright|dark)"))
                 throw new IllegalArgumentException("Invalid sky observation");
+        }
+        if (frame.has("offering")) {
+            fields.add("offering");
+            OfferingObservation.validate(frame.get("offering"),string(object(frame,"event"),"playerId"),string(object(frame,"event"),"dimension"));
         }
         requireFields(frame, fields);
         require(frame, "dialogue.request", expectedPlayerId, binding);

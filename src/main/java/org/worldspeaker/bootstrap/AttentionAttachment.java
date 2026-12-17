@@ -18,7 +18,9 @@ final class AttentionAttachment {
         if (buffer == null) {
             AttentionBuffer.ContextStatus disabled = new AttentionBuffer.ContextStatus(
                     "disabled", "0", 0, List.of(), java.util.Set.of());
-            return new Prepared(frameFactory.apply(List.of(), disabled), null, null);
+            JsonObject frame=frameFactory.apply(List.of(),disabled);
+            org.worldspeaker.integration.DialogueEnvelope.validateFrameBudget(frame);
+            return new Prepared(frame,null,null);
         }
 
         int contextLimit = AttentionBuffer.MAX_BATCH_EVENTS;
@@ -27,6 +29,7 @@ final class AttentionAttachment {
                     AttentionBuffer.MAX_BATCH_BYTES);
             try {
                 JsonObject frame = frameFactory.apply(selection.events(), selection.status());
+                org.worldspeaker.integration.DialogueEnvelope.validateFrameBudget(frame);
                 return new Prepared(frame, buffer, selection);
             } catch (IllegalArgumentException frameBound) {
                 if (contextLimit == 0) throw frameBound;

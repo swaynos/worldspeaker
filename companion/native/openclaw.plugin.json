@@ -5,7 +5,11 @@
   ],
   "contracts": {
     "tools": [
-      "worldspeaker_identity", "worldspeaker_dimension", "worldspeaker_sky", "worldspeaker_draft"
+      "worldspeaker_identity",
+      "worldspeaker_dimension",
+      "worldspeaker_sky",
+      "worldspeaker_offering",
+      "worldspeaker_draft"
     ],
     "commands": [
       "wsadmin"
@@ -52,8 +56,15 @@
       "schema": {
         "type": "object",
         "properties": {
-          "memoryDirectory": { "type": "string", "minLength": 1 },
-          "retentionDays": { "type": "integer", "minimum": 1, "maximum": 3650 },
+          "memoryDirectory": {
+            "type": "string",
+            "minLength": 1
+          },
+          "retentionDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3650
+          },
           "enabled": {
             "type": "boolean"
           },

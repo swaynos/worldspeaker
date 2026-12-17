@@ -682,7 +682,16 @@
             }
           ]
         },
-        "sky": {"enum":["clear_bright","clear_dark","rain_bright","rain_dark","thunder_bright","thunder_dark"]},
+        "sky": {
+          "enum": [
+            "clear_bright",
+            "clear_dark",
+            "rain_bright",
+            "rain_dark",
+            "thunder_bright",
+            "thunder_dark"
+          ]
+        },
         "progressContext": {
           "type": "array",
           "maxItems": 1,
@@ -705,10 +714,34 @@
               }
             ]
           }
+        },
+        "offering": {
+          "$ref": "#/$defs/offeringObservation"
         }
       },
       "allOf": [
-        {"if":{"properties":{"sky":{}},"required":["sky"]},"then":{"properties":{"event":{"type":"object","properties":{"dimension":{"const":"minecraft:overworld"}}}}}},
+        {
+          "if": {
+            "properties": {
+              "sky": {}
+            },
+            "required": [
+              "sky"
+            ]
+          },
+          "then": {
+            "properties": {
+              "event": {
+                "type": "object",
+                "properties": {
+                  "dimension": {
+                    "const": "minecraft:overworld"
+                  }
+                }
+              }
+            }
+          }
+        },
         {
           "if": {
             "properties": {
@@ -753,7 +786,8 @@
             }
           }
         }
-      ]
+      ],
+      "worldspeakerOfferingContext": true
     },
     "ackFrame": {
       "type": "object",
@@ -830,7 +864,9 @@
         "text"
       ],
       "properties": {
-        "draft": {"type": "object", "additionalProperties": false, "required": ["intent", "payment", "paymentCount", "reward", "rewardCount"], "properties": {"intent": {"type": "string", "enum": ["propose", "counter"]}, "payment": {"type": "string", "maxLength": 96, "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"}, "paymentCount": {"type": "string", "pattern": "^[1-9][0-9]{0,8}$"}, "reward": {"type": "string", "maxLength": 96, "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"}, "rewardCount": {"type": "string", "pattern": "^[1-9][0-9]{0,8}$"}}},
+        "draft": {
+          "$ref": "#/$defs/negotiationDraft"
+        },
         "type": {
           "const": "dialogue.message"
         },
@@ -988,6 +1024,156 @@
               "required": [
                 "phase"
               ]
+            }
+          ]
+        }
+      }
+    },
+    "negotiationDraft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intent",
+        "payment",
+        "paymentCount",
+        "reward",
+        "rewardCount"
+      ],
+      "properties": {
+        "intent": {
+          "enum": [
+            "propose",
+            "counter"
+          ]
+        },
+        "payment": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+        },
+        "paymentCount": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,8}$"
+        },
+        "reward": {
+          "type": "string",
+          "maxLength": 96,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+        },
+        "rewardCount": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,8}$"
+        }
+      }
+    },
+    "offeringObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "worldspeakerMaxUtf8Bytes": 4096,
+      "required": [
+        "schemaVersion",
+        "playerId",
+        "dimension",
+        "selectionId",
+        "catalogue",
+        "asOf",
+        "items"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "playerId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "dimension": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 256,
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9/._-]+$"
+        },
+        "selectionId": {
+          "$ref": "#/$defs/uuid"
+        },
+        "catalogue": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "asOf": {
+          "const": "request_dispatch"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 54,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "count",
+              "modified"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 96,
+                "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+              },
+              "count": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,8}$"
+              },
+              "modified": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "draft",
+            "outcome"
+          ],
+          "properties": {
+            "draft": {
+              "$ref": "#/$defs/negotiationDraft"
+            },
+            "outcome": {
+              "enum": [
+                "APPROVED",
+                "INSUFFICIENT",
+                "PROHIBITED",
+                "UNRESOLVED"
+              ]
+            },
+            "minimumPaymentCount": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "required": [
+                  "minimumPaymentCount"
+                ],
+                "properties": {
+                  "minimumPaymentCount": {}
+                }
+              },
+              "then": {
+                "properties": {
+                  "outcome": {
+                    "enum": [
+                      "APPROVED",
+                      "INSUFFICIENT"
+                    ]
+                  }
+                }
+              }
             }
           ]
         }

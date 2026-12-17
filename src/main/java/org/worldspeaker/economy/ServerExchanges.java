@@ -16,7 +16,8 @@ public final class ServerExchanges implements AutoCloseable {
         Grant resolve(Terms terms, OfferingConversation.Context actor);
         boolean allows(Grant grant, Effect effect);
         void report(Terms terms, ExchangeCoordinator.Outcome outcome);
-        default void receive(OfferingConversation.Context actor, org.worldspeaker.runtime.GameLoopMailbox.NegotiationDraft draft) {}
+        default void receive(OfferingConversation.Context actor, org.worldspeaker.runtime.GameLoopMailbox.NegotiationDraft draft, UUID observedSelection) {}
+        default com.google.gson.JsonObject observe(OfferingConversation.Context actor) { return null; }
         default void invalidate(UUID player) {}
         default void tick() {}
         default void close() {}
@@ -33,7 +34,14 @@ public final class ServerExchanges implements AutoCloseable {
     private record Draft(OfferingConversation.Context actor, org.worldspeaker.runtime.GameLoopMailbox.TerminalFrame frame,
                          long received) {}
     private final Map<UUID,Draft> drafts = new HashMap<>();
-    public void receive(InteractionIngress.SourceFacts source, org.worldspeaker.runtime.GameLoopMailbox.TerminalFrame frame) {
+    public com.google.gson.JsonObject observe(InteractionIngress.SourceFacts source) {
+        if (closed || !server.isSameThread() || policy==null || source==null || !source.authenticatedPlayer()) return null;
+        var actor=access.current(source.playerId());
+        if (actor==null || actor.source().connection()!=source.connection() || actor.source().player()!=source.player() ||
+                !actor.source().worldId().equals(source.worldId())) return null;
+        return policy.observe(actor);
+    }
+    public void receive(InteractionIngress.SourceFacts source, org.worldspeaker.runtime.GameLoopMailbox.TerminalFrame frame, UUID observedSelection) {
         if (closed || !server.isSameThread() || frame.draft()==null || !source.authenticatedPlayer() ||
                 !source.playerId().toString().equals(frame.audiencePlayerId())) return;
         var actor=access.current(source.playerId());
@@ -42,7 +50,7 @@ public final class ServerExchanges implements AutoCloseable {
                 actor.generation()!=frame.serviceGeneration()) return;
         if (drafts.size()<OfferingConversation.MAX_SESSIONS || drafts.containsKey(source.playerId()))
             drafts.put(source.playerId(),new Draft(actor,frame,access.now()));
-        if (policy != null) policy.receive(actor, frame.draft());
+        if (policy != null) policy.receive(actor, frame.draft(), observedSelection);
     }
     private boolean closed;
     private boolean startupChecked;
@@ -52,7 +60,7 @@ public final class ServerExchanges implements AutoCloseable {
         this(server, lane, access, dialogue, Boolean.getBoolean("worldspeaker.exchange.enabled")
                 ? new ProductionExchangePolicy(server, lane, access) : null);
         if (policy instanceof ProductionExchangePolicy production) {
-            access.onAssessed(production::assessed);
+            access.onAssessed(production::assessed,production::assessmentStarted);
         }
     }
     ServerExchanges(MinecraftServer server, ExchangeLane lane, OfferingConversation.Access access,

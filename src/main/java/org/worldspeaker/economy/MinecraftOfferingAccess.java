@@ -23,10 +23,16 @@ public final class MinecraftOfferingAccess implements OfferingConversation.Acces
     private final java.util.Map<UUID, Consumer<OfferingConversation.Assessment>> callbacks = new java.util.HashMap<>();
     private boolean closed;
     private Consumer<OfferingConversation.AssessedOffering> assessmentReceiver;
-    void onAssessed(Consumer<OfferingConversation.AssessedOffering> receiver) {
+    private Consumer<OfferingConversation.Context> assessmentStartReceiver;
+    void onAssessed(Consumer<OfferingConversation.AssessedOffering> receiver,
+                    Consumer<OfferingConversation.Context> started) {
         if (closed || !server.isSameThread() || assessmentReceiver != null)
             throw new IllegalStateException("Assessment owner already installed");
         assessmentReceiver = java.util.Objects.requireNonNull(receiver);
+        assessmentStartReceiver = java.util.Objects.requireNonNull(started);
+    }
+    @Override public void assessmentStarted(OfferingConversation.Context actor) {
+        if (!closed && server.isSameThread() && assessmentStartReceiver != null) assessmentStartReceiver.accept(actor);
     }
     @Override public void assessed(OfferingConversation.AssessedOffering offering) {
         if (!closed && server.isSameThread() && assessmentReceiver != null) assessmentReceiver.accept(offering);

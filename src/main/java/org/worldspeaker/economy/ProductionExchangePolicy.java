@@ -3,7 +3,6 @@ package org.worldspeaker.economy;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,12 +18,11 @@ final class ProductionExchangePolicy implements ServerExchanges.Policy {
     @FunctionalInterface interface Proposal {
         boolean offer(ItemExchangePlan.Prepared prepared, OfferingConversation.Publisher publisher);
     }
-    private record Selection(OfferingConversation.AssessedOffering offering, long received) {}
     private final MinecraftServer server;
     private final ExchangeLane lane;
     private final OfferingConversation.Access access;
     private final ExchangeEconomyPoller economy;
-    private final Map<UUID,Selection> selections = new HashMap<>();
+    private final OfferingDialogueContext dialogueContext;
     private final Map<UUID,ItemExchangePlan.Prepared> proposed = new HashMap<>();
     private final Map<UUID,ExchangeEconomy.Snapshot> proofs = new HashMap<>();
     private final java.util.Set<UUID> recovering = new java.util.HashSet<>();
@@ -32,6 +30,7 @@ final class ProductionExchangePolicy implements ServerExchanges.Policy {
     private boolean closed;
     ProductionExchangePolicy(MinecraftServer server, ExchangeLane lane, OfferingConversation.Access access) {
         this.server=server; this.lane=lane; this.access=access;
+        dialogueContext=new OfferingDialogueContext(access);
         economy=new ExchangeEconomyPoller(System.getProperty("worldspeaker.economy.command"),
                 System.getProperty("worldspeaker.economy.root"));
     }
@@ -40,22 +39,27 @@ final class ProductionExchangePolicy implements ServerExchanges.Policy {
         this.proposal=proposal;
     }
     private boolean live() { return !closed && server.isSameThread(); }
+    void assessmentStarted(OfferingConversation.Context actor) {
+        if (live() && actor!=null && actor.source().authenticatedPlayer() && actor.equals(access.current(actor.source().playerId())))
+            invalidate(actor.source().playerId());
+    }
     void assessed(OfferingConversation.AssessedOffering offering) {
         if (!live() || !offering.context().equals(access.current(offering.context().source().playerId()))) return;
-        UUID player=offering.context().source().playerId();
-        if (selections.size()<OfferingConversation.MAX_SESSIONS || selections.containsKey(player))
-            selections.put(player,new Selection(offering,access.now()));
+        dialogueContext.assessed(offering);
     }
-    @Override public void receive(OfferingConversation.Context actor, NegotiationDraft draft) {
+    @Override public com.google.gson.JsonObject observe(OfferingConversation.Context actor) {
+        return live() ? dialogueContext.observe(actor,economy.current()) : null;
+    }
+    @Override public void receive(OfferingConversation.Context actor, NegotiationDraft draft, UUID observedSelection) {
         if (!live() || proposal==null || !actor.equals(access.current(actor.source().playerId()))) return;
-        var selected=selections.get(actor.source().playerId());
         var proof=economy.current();
-        if (selected==null || proof==null || access.now()-selected.received()>=TimeUnit.MINUTES.toNanos(5)) {
+        var selected=dialogueContext.review(actor,observedSelection,draft,proof);
+        if (selected==null) {
             publish(actor,"Please ask me to consider an offering in an accessible chest or barrel first. Nothing has been taken.");
             return;
         }
         ItemExchangePlan.Prepared prepared;
-        try { prepared=ItemExchangePlan.prepare(selected.offering(),actor,access,draft,proof); }
+        try { prepared=ItemExchangePlan.prepare(selected,actor,access,draft,proof); }
         catch (RuntimeException refused) { prepared=null; }
         if (prepared==null) {
             publish(actor,"Those terms cannot be offered as an exchange. Check the offering, permitted items and an accessible reward chest or barrel immediately beside it. Nothing has been taken.");
@@ -109,17 +113,16 @@ final class ProductionExchangePolicy implements ServerExchanges.Policy {
         return true;
     }
     @Override public void invalidate(UUID player) {
-        selections.remove(player); proposed.remove(player);
+        dialogueContext.invalidate(player); proposed.remove(player);
     }
     @Override public void tick() {
         if (!live()) return;
         economy.tick();
-        selections.entrySet().removeIf(e->access.now()-e.getValue().received()>=TimeUnit.MINUTES.toNanos(5) ||
-                !e.getValue().offering().context().equals(access.current(e.getKey())));
+        dialogueContext.tick(economy.current());
         proposed.entrySet().removeIf(e->!economy.authorizes(e.getValue().proof()) ||
                 !e.getValue().selected().context().equals(access.current(e.getKey())));
     }
     @Override public void close() {
-        closed=true; economy.close(); selections.clear(); proposed.clear(); proofs.clear(); recovering.clear();
+        closed=true; economy.close(); dialogueContext.close(); proposed.clear(); proofs.clear(); recovering.clear();
     }
 }

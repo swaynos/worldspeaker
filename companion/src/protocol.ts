@@ -90,6 +90,41 @@ export type DialogueProgress = Readonly<DialogueAcknowledgement & {
   phase: 'queued' | 'awaiting_answer';
 }>;
 
+export type OfferingObservation = Readonly<{
+  schemaVersion: 1; playerId: string; dimension: string; selectionId: string; catalogue: string;
+  asOf: 'request_dispatch'; items: readonly Readonly<{id:string;count:string;modified:boolean}>[];
+  review?: Readonly<{draft:NegotiationDraft;outcome:'APPROVED'|'INSUFFICIENT'|'PROHIBITED'|'UNRESOLVED';minimumPaymentCount?:string}>;
+}>;
+
+export function validateOfferingObservation(value: unknown, player: string, dimension: string): OfferingObservation {
+  const reviewed=typeof value==='object' && value!==null && Object.hasOwn(value,'review');
+  const fields=['schemaVersion','playerId','dimension','selectionId','catalogue','asOf','items'];
+  const o=exactRecord(value,reviewed?[...fields,'review']:fields);
+  const item=(x:unknown)=>typeof x==='string' && x.length<=96 && /^[a-z0-9_.-]+:[a-z0-9_./-]+$/u.test(x);
+  const count=(x:unknown)=>typeof x==='string' && /^[1-9][0-9]{0,8}$/u.test(x);
+  if (Buffer.byteLength(JSON.stringify(o),'utf8')>4096 || o.schemaVersion!==1 || o.playerId!==player ||
+      !isUuid(o.playerId) || o.dimension!==dimension || !isUuid(o.selectionId) ||
+      typeof o.catalogue!=='string' || !/^[a-f0-9]{64}$/u.test(o.catalogue) || o.asOf!=='request_dispatch' ||
+      !Array.isArray(o.items) || o.items.length<1 || o.items.length>54) throw new ProtocolRejectionError('invalid offering observation');
+  const seen=new Set<string>();
+  const items=o.items.map(value=>{
+    const row=exactRecord(value,['id','count','modified']);
+    const key=JSON.stringify([row.id,row.modified]);
+    if(!item(row.id)||!count(row.count)||typeof row.modified!=='boolean'||seen.has(key))throw new ProtocolRejectionError('invalid offering item');
+    seen.add(key);return Object.freeze({...row});
+  });
+  let review;
+  if(reviewed){
+    const hasMin=typeof o.review==='object' && o.review!==null && Object.hasOwn(o.review,'minimumPaymentCount');
+    const row=exactRecord(o.review,hasMin?['draft','outcome','minimumPaymentCount']:['draft','outcome']);
+    const draft=validateDraft(row.draft);
+    if(!['APPROVED','INSUFFICIENT','PROHIBITED','UNRESOLVED'].includes(row.outcome as string) ||
+        (hasMin && (!['APPROVED','INSUFFICIENT'].includes(row.outcome as string)||!count(row.minimumPaymentCount))))throw new ProtocolRejectionError('invalid economic review');
+    review=Object.freeze({...row,draft});
+  }
+  return Object.freeze({...o,items:Object.freeze(items),...(reviewed?{review}:{})}) as OfferingObservation;
+}
+
 export type DialogueRequest = Readonly<{
   type: 'dialogue.request';
   protocol: string;
@@ -104,6 +139,7 @@ export type DialogueRequest = Readonly<{
   contextStatus: ContextStatus;
   acknowledgement: DialogueAcknowledgement | null;
   sky?: string;
+  offering?: OfferingObservation;
   progressContext: readonly DialogueProgress[];
 }>;
 
@@ -329,12 +365,15 @@ export function validateClientHello(value: unknown, secret: string, binding: Bin
 
 export function validateDialogueRequest(value: unknown, binding: Binding): DialogueRequest {
   const sky = typeof value === 'object' && value !== null && Object.hasOwn(value,'sky');
-  const request = exactRecord(value, sky ? [...DIALOGUE_REQUEST_FIELDS,'sky'] : DIALOGUE_REQUEST_FIELDS) as unknown as DialogueRequest;
+  const offered = typeof value === 'object' && value !== null && Object.hasOwn(value,'offering');
+  const fields = [...DIALOGUE_REQUEST_FIELDS,...(sky?['sky']:[]),...(offered?['offering']:[])];
+  const request = exactRecord(value, fields) as unknown as DialogueRequest;
   if (request.type !== 'dialogue.request' || request.protocol !== DEPLOYMENT.protocol ||
       !isUuid(request.requestId) || !isUuid(request.invocationId) || request.requestId === request.invocationId ||
       !isNonNegativeSafeInteger(request.abilityPolicyRevision) ||
       !sameBinding(request, binding)) throw new ProtocolRejectionError('dialogue request identity rejected');
   const event = validateEvent(request.event, binding, true);
+  const offering = offered ? validateOfferingObservation(request.offering,event.playerId,event.dimension) : undefined;
   if (sky && (event.dimension !== 'minecraft:overworld' || typeof request.sky !== 'string' ||
       !/^(clear|rain|thunder)_(bright|dark)$/u.test(request.sky))) throw new ProtocolRejectionError('invalid sky observation');
   if (!sameBinding(event, request) || !request.replyAudience || !sameRecord(request.replyAudience, AUDIENCE_FIELDS) ||
@@ -372,7 +411,7 @@ export function validateDialogueRequest(value: unknown, binding: Binding): Dialo
   if (Buffer.byteLength(JSON.stringify(request.progressContext), 'utf8') > 8192) {
     throw new ProtocolRejectionError('progress context byte bound rejected');
   }
-  return request;
+  return offering === undefined ? request : Object.freeze({...request,offering});
 }
 
 export function validateDialogueAcknowledgement(value: unknown): DialogueAcknowledgementFrame {

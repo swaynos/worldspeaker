@@ -1715,12 +1715,18 @@ public final class SmokeConversation implements AutoCloseable {
                         (level.isBrightOutside() ? "_bright" : "_dark");
             }
             String capturedSky = sky;
+            var capturedOffering=gamePort.offeringObservation(request.invocation.source());
+            if (capturedOffering!=null) {
+                org.worldspeaker.integration.OfferingObservation.validate(capturedOffering,request.playerId.toString(),request.dimension);
+                request.offeringSelectionId=UUID.fromString(capturedOffering.get("selectionId").getAsString());
+            }
             context = AttentionAttachment.prepare(attention, request.playerId, nowNanos,
                     (events, status) -> {
                         var frame = DialogueEnvelope.request(request.requestId, request.invocationId, request.event,
                             request.conversationId, request.replyToMessageId, acknowledgementFrame, events, status,
                             request.progress.dispatched(), config.abilityPolicy().revision());
                         if (capturedSky != null) frame.addProperty("sky", capturedSky);
+                        if (capturedOffering != null) frame.add("offering",capturedOffering.deepCopy());
                         return frame;
                     });
         } catch (IllegalArgumentException invalidFrame) {
@@ -1890,8 +1896,8 @@ public final class SmokeConversation implements AutoCloseable {
                          answerDispatchNanos[0] = firstReplyScheduler.monotonicNanos();
                          commitTerminal(candidate, "ANSWER", result[0], answerDispatchNanos[0]);
                          completed[0] = completeAfterAnswer(candidate);
-                         if (completed[0] && frame.draft()!=null && serviceEpoch instanceof ServerServices services)
-                             services.receiveDraft(this,candidate.invocation.source(),frame);
+                         if (completed[0] && frame.draft()!=null && candidate.offeringSelectionId!=null)
+                             gamePort.receiveDraft(this,candidate.invocation.source(),frame,candidate.offeringSelectionId);
                          if (completed[0]) openFollowupAfterAnswer(candidate, player, answerDispatchNanos[0], frame.messageId());
                      } else if (result[0] == FirstReplyScheduler.PublicationResult.UNKNOWN) {
                          candidate.firstReplyUnknown = true;
@@ -2509,6 +2515,9 @@ public final class SmokeConversation implements AutoCloseable {
         boolean onlineMode();
         FirstReplyScheduler.PublicationResult submitRendered(Object player, String renderedLine);
         default OfferingConversation offeringController() { return null; }
+        default JsonObject offeringObservation(InteractionIngress.SourceFacts source) { return null; }
+        default void receiveDraft(SmokeConversation sender, InteractionIngress.SourceFacts source,
+                                  GameLoopMailbox.TerminalFrame frame, UUID observedSelection) {}
 
         /** Exact ServerWorld identity retained with an admitted request; null means unavailable. */
         default Object worldIdentity(Object player) { return null; }
@@ -2544,6 +2553,13 @@ public final class SmokeConversation implements AutoCloseable {
         }
         @Override public OfferingConversation offeringController() {
             return owner == null ? null : owner.existingOfferings(server);
+        }
+        @Override public JsonObject offeringObservation(InteractionIngress.SourceFacts source) {
+            return owner == null ? null : owner.observeOffering(server,source);
+        }
+        @Override public void receiveDraft(SmokeConversation sender, InteractionIngress.SourceFacts source,
+                                           GameLoopMailbox.TerminalFrame frame, UUID observedSelection) {
+            if (owner!=null) owner.receiveDraft(sender,source,frame,observedSelection);
         }
 
         @Override
@@ -2782,6 +2798,7 @@ public final class SmokeConversation implements AutoCloseable {
         private final String conversationId;
         private final String replyToMessageId;
         private final String invocationId;
+        private UUID offeringSelectionId;
         private long activeDeadlineNanos;
         private boolean firstReplyPublished;
         private boolean firstReplyUnknown;
