@@ -23,6 +23,63 @@ async function invoke(cfg,args) {
   });
 }
 
+const snowflake = value => typeof value === 'string' && /^[1-9]\d{16,19}$/.test(value);
+const bits = value => {
+  if (typeof value !== 'string' || !/^\d{1,24}$/.test(value)) throw Error('permissions');
+  return BigInt(value);
+};
+
+// Discord guild text channels only. Apply @everyone, aggregate role, then member overrides.
+export function mayPost(channel, guild, member, sender) {
+  if (!snowflake(sender) || !snowflake(guild.id) || channel.guild_id !== guild.id || channel.type !== 0 ||
+      member.user?.id !== sender || member.user.bot || member.user.system || member.pending ||
+      !Array.isArray(member.roles) || !Array.isArray(channel.permission_overwrites)) return false;
+  const until = member.communication_disabled_until;
+  if (until != null && !(Date.parse(until) <= Date.now())) return false;
+  const roles = new Map(guild.roles.map(r => [r.id,bits(r.permissions)]));
+  const assigned = new Set([guild.id,...member.roles]);
+  let permissions = 0n;
+  for (const id of assigned) {
+    if (!roles.has(id)) return false;
+    permissions |= roles.get(id);
+  }
+  if (sender === guild.owner_id || (permissions & 8n)) return true;
+  const layers = Array.from({length:3},()=>({allow:0n,deny:0n}));
+  for (const rule of channel.permission_overwrites) {
+    if (!snowflake(rule.id) || ![0,1].includes(rule.type)) return false;
+    const layer = rule.type === 1 ? (rule.id === sender ? layers[2] : null) :
+      rule.id === guild.id ? layers[0] : assigned.has(rule.id) ? layers[1] : null;
+    if (layer) {
+      layer.allow |= bits(rule.allow);
+      layer.deny |= bits(rule.deny);
+    }
+  }
+  for (const {allow,deny} of layers) permissions = (permissions & ~deny) | allow;
+  const required = (1n << 10n) | (1n << 11n); // VIEW_CHANNEL and SEND_MESSAGES
+  return (permissions & required) === required;
+}
+
+async function currentPoster(discord, cfg, sender) {
+  try {
+    if (!snowflake(sender)) return false;
+    const account = discord?.accounts?.[cfg.account] ?? (cfg.account === 'default' ? discord : null);
+    const token = account?.token;
+    if (discord?.enabled === false || account?.enabled === false || typeof token !== 'string' || !token.trim()) return false;
+    const signal = AbortSignal.timeout(6000);
+    async function read(path) {
+      const response = await fetch('https://discord.com/api/v10/'+path, {signal,redirect:'error',cache:'no-store',
+        headers:{Authorization:'Bot '+token.replace(/^Bot /,''),'User-Agent':'DiscordBot (https://openclaw.ai, 1.0)'}});
+      if (!response.ok) throw Error('Discord unavailable');
+      return response.json();
+    }
+    const channel = await read('channels/'+cfg.channel);
+    if (channel.id !== cfg.channel || channel.type !== 0 || !snowflake(channel.guild_id)) return false;
+    const path = 'guilds/'+channel.guild_id;
+    const [guild,member] = await Promise.all([read(path),read(path+'/members/'+sender)]);
+    return mayPost(channel,guild,member,sender);
+  } catch { return false; }
+}
+
 export function registerAdmin(api,forget) {
   const cfg=api.pluginConfig?.administration;
   if (!cfg) return;
@@ -32,6 +89,7 @@ export function registerAdmin(api,forget) {
       if(ctx.channel!=='discord'||ctx.channelId!==cfg.channel||ctx.isAuthorizedSender!==true||ctx.accountId!==cfg.account||
          ctx.from!==`discord:channel:${cfg.channel}`||ctx.messageThreadId!=null||ctx.threadParentId!=null||
          !ctx.senderId||ctx.gatewayClientScopes!=null) return {text:'Unavailable here.'};
+      if (!await currentPoster(api.config?.channels?.discord,cfg,ctx.senderId)) return {text:'Posting permission unavailable.'};
       const args=ctx.args?.trim();
       const match=/^memory forget ([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/.exec(args);
       if(match){

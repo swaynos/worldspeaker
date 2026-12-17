@@ -34,7 +34,18 @@ try {
  let requests=0;server.on('request',()=>requests++);
 const channel='123456789012345678',guild='234567890123456789',sender='345678901234567890';
 const other='523456789012345678',blocked='623456789012345678';let agentCalls=0;
-const cfg={channels:{discord:{enabled:true,groupPolicy:'allowlist',guilds:{[guild]:{channels:{[channel]:{allow:true,users:restricted?[sender,"723456789012345678"]:undefined},[other]:{allow:true},[blocked]:{enabled:false,allow:false}}}}}},agents:{entries:{admin:{workspace:process.env.HOME+'/admin'}}},bindings:[{agentId:'admin',match:{channel:'discord',accountId:'default'}}]};
+const cfg={channels:{discord:{enabled:true,token:'fixture-only',groupPolicy:'allowlist',guilds:{[guild]:{channels:{[channel]:{allow:true,users:restricted?[sender,"723456789012345678"]:undefined},[other]:{allow:true},[blocked]:{enabled:false,allow:false}}}}}},agents:{entries:{admin:{workspace:process.env.HOME+'/admin'}}},bindings:[{agentId:'admin',match:{channel:'discord',accountId:'default'}}]};
+let overrides=[], timedOut=false, unavailable=false;
+const originalFetch=globalThis.fetch;
+globalThis.fetch=async (url,opts)=>{
+ if(typeof url!=='string'||!url.startsWith('https://discord.com/api/v10/')) return originalFetch(url,opts);
+ assert.equal(opts.headers.Authorization,'Bot fixture-only');
+ if(unavailable)return new Response(null,{status:429});
+ if(url.endsWith('/channels/'+channel))return Response.json({id:channel,type:0,guild_id:guild,permission_overwrites:overrides});
+ if(url.endsWith('/guilds/'+guild))return Response.json({id:guild,roles:[{id:guild,permissions:'3072'}]});
+ if(url.includes('/members/'))return Response.json({user:{id:url.split('/').at(-1)},roles:[],communication_disabled_until:timedOut?'2099-01-01T00:00:00Z':null});
+ throw Error('unexpected path');
+};
 writeFileSync(process.env.OPENCLAW_CONFIG_PATH,JSON.stringify(cfg));
 const registry={commands:[],channels:[],plugins:[]};
 plugin.register({config:cfg,registrationMode:'full',pluginConfig:{administration:{account:'default',channel,identity:d,endpoint:`https://127.0.0.1:${server.address().port}/v1/economy`}},registerChannel(){},registerTool(){},registerCommand(command){registry.commands.push({command,pluginId:'worldspeaker',pluginName:'Worldspeaker'})}});
@@ -50,6 +61,13 @@ await scope(registry,async()=>{
   await native.run(interaction);console.log('result',replies[0],requests-start);assert.equal(requests-start,delta);assert.equal(replies.length,1);assert.match(replies[0],expected);assert.equal(agentCalls,0);
  }
  await invoke(channel,sender,'inspect minecraft:diamond',/1 DE.*valued/,1);
+ overrides=[{id:guild,type:0,allow:'0',deny:'2048'}];
+ await invoke(channel,sender,'prohibit minecraft:diamond',/Posting permission unavailable/,0);
+ await invoke(channel,sender,'memory forget 00000000-0000-4000-8000-000000000001',/Posting permission unavailable/,0);
+ overrides.push({id:sender,type:1,allow:'2048',deny:'0'});
+ await invoke(channel,sender,'inspect minecraft:diamond',/1 DE.*valued/,1);
+ timedOut=true;await invoke(channel,sender,'refresh',/Posting permission unavailable/,0);timedOut=false;
+ overrides=[];unavailable=true;await invoke(channel,sender,'status',/Posting permission unavailable/,0);unavailable=false;
  if(restricted) await invoke(channel,"823456789012345678","prohibit minecraft:diamond",/not authorized|not allowed/i,0);
  await invoke(other,sender,'prohibit minecraft:diamond',/Unavailable here/,0);
  await invoke(blocked,sender,'prohibit minecraft:diamond',/not allowed|not authorized|disabled/i,0);

@@ -25,15 +25,32 @@ test('Discord channel gate and private operator over mutual TLS',async t=>{
  const server=adminServer(root,{cert:read('server.pem'),key:read('server.key'),ca:read('ca.pem'),clientFingerprint:new X509Certificate(read('client.pem')).fingerprint256});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
  let requests=0;server.on('request',()=>requests++);
- let command;const channel='123456789012345678';
- registerAdmin({pluginConfig:{administration:{channel,account:'default',identity:d,endpoint:`https://127.0.0.1:${server.address().port}/v1/economy`}},registerCommand:c=>command=c});
- const call=(args,changes={})=>command.handler({channel:'discord',channelId:channel,accountId:'default',senderId:'100',isAuthorizedSender:true,from:`discord:channel:${channel}`,args,...changes});
+ let command;const channel='123456789012345678',guild='223456789012345678',sender='323456789012345678',other='423456789012345678';
+ let posting=true,discordReads=0;
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+  assert.equal(options.headers.Authorization,'Bot fixture-only');
+  discordReads++;
+  if(url===`https://discord.com/api/v10/channels/${channel}`)
+   return Response.json({id:channel,guild_id:guild,type:0,permission_overwrites:[]});
+  if(url===`https://discord.com/api/v10/guilds/${guild}`)
+   return Response.json({id:guild,roles:[{id:guild,permissions:posting?'3072':'1024'}]});
+  if([sender,other].some(id=>url===`https://discord.com/api/v10/guilds/${guild}/members/${id}`))
+   return Response.json({user:{id:url.split('/').at(-1)},roles:[]});
+  throw Error('Unexpected Discord lookup');
+ });
+ registerAdmin({config:{channels:{discord:{token:'fixture-only'}}},pluginConfig:{administration:{channel,account:'default',identity:d,endpoint:`https://127.0.0.1:${server.address().port}/v1/economy`}},registerCommand:c=>command=c});
+ const call=(args,changes={})=>command.handler({channel:'discord',channelId:channel,accountId:'default',senderId:sender,isAuthorizedSender:true,from:`discord:channel:${channel}`,args,...changes});
  for(const change of [{isAuthorizedSender:false},{isAuthorizedSender:undefined},{channelId:'discord'},{channel:'worldspeaker'},{channelId:'worldspeaker'},{accountId:'other'},{from:'discord:channel:999'},{from:'discord:100'},{messageThreadId:'123'},{threadParentId:channel},{senderId:undefined},{gatewayClientScopes:[]}])assert.deepEqual(await call('prohibit minecraft:diamond',change),{text:'Unavailable here.'});
- assert.equal(requests,0);
+ assert.equal(requests,0);assert.equal(discordReads,0);
  const active=await inspectWorkspace(root);
  assert.match((await call('inspect minecraft:diamond')).text,/1 DE.*valued/);
+ const authorizedRequests=requests;
+ posting=false;
+ assert.deepEqual(await call('prohibit minecraft:diamond'),{text:'Posting permission unavailable.'});
+ assert.equal(requests,authorizedRequests);
+ posting=true;
  for(let i=0;i<2;i++)assert.equal((await call('recalculate')).text,`Recalculated saved inputs: ${active.hash}. Current.`);
- for(let i=0;i<2;i++)assert.match((await call('prohibit minecraft:diamond',{senderId:'200'})).text,/prohibited in both directions/);
+ for(let i=0;i<2;i++)assert.match((await call('prohibit minecraft:diamond',{senderId:other})).text,/prohibited in both directions/);
  const stack=[{id:'minecraft:diamond',count:'1'}];
  const result=await assessWorkspace(root,{offering:stack,reward:stack},{requireActive:true});
  for(const side of ['offering','reward'])assert.equal(result[side].outcome,'prohibited');
