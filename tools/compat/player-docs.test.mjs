@@ -131,7 +131,7 @@ test('player instructions, generated server requirements, and packaged links agr
   assert.match(generatorSource, /executionBudgetSeconds.*defaults to 30/s);
   assert.match(generatorSource, /exact limited English\s+whole-line rule/);
   assert.match(generatorSource, /up to eight configured/);
-  assert.match(readme, /\[client and command guide\]\(docs\/player-compatibility\.md\)/);
+  assert.match(readme, /\[Client and command guide\]\(docs\/player-compatibility\.md\)/);
   assert.match(readme, /\[God preset data ZIP\]\(build\/presets\/worldspeaker-god-preset-v1\.zip\)/);
   assert.match(readme, /\[preset instructions\]\(presets\/god\/README\.md\)/);
   assert.match(readme, /not a client resource pack, installer, or activation mechanism/);

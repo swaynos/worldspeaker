@@ -1,5 +1,13 @@
 # Worldspeaker OpenClaw channel
 
+**Native milestone update (2026-12-16):** use `native/build.sh` and `src/native.mjs`
+for the current stock-OpenClaw 2026.12.4 channel. It has bounded request tools and
+player-scoped session epochs, not the shared legacy route described below.
+The older `dist/index.js` channel and its historical host-repair notes are not
+the supported route for resuming this milestone. See `docs/NEXT-ITERATION.md`
+in the repository root for current build order, evidence limits and remaining
+qualification. A native package build does not qualify production.
+
 This package is the exact-version native channel companion for the `mc263-fabric-r01`
 candidate. It is not a general OpenClaw plugin: it accepts one authenticated peer,
 checks the exact deployment/runtime facts and server/world/character/agent binding,

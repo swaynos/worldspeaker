@@ -8,8 +8,8 @@ const output = process.argv[2] ? resolve(process.argv[2]) : null;
 if (!output) throw new Error('Usage: node tools/compat/package-status-docs.mjs <package-directory>');
 
 const compatibility = (await readFile(resolve(root, 'docs/compatibility.md'), 'utf8'))
-  .replaceAll('(r01/qa/COMPAT-01.md)', '(QA-STATUS.md)')
-  .replaceAll('(r01/build/COMPAT-01.md)', '(COMPAT-01.md)')
+  .replaceAll('(qualification/historical/COMPAT-01-qa.md)', '(QA-STATUS.md)')
+  .replaceAll('(qualification/historical/COMPAT-01-build.md)', '(COMPAT-01.md)')
   .replaceAll('[CONV-06 offline evaluation procedure](../tools/dialogue/PROCEDURE.md)',
     'test-only CONV-06 offline evaluation procedure (available in the source repository only)')
   .replaceAll('(../build/presets/worldspeaker-god-preset-v1.zip)', '(worldspeaker-god-preset-v1.zip)')
@@ -17,15 +17,15 @@ const compatibility = (await readFile(resolve(root, 'docs/compatibility.md'), 'u
   .replaceAll('(../LICENSE)', '(LICENSE)')
   .replaceAll('(../compatibility/startup-config-v1.schema.json)', '(startup-config-v1.schema.json)')
   .replaceAll('(../compatibility/deployment.json)', '(deployment.json)');
-const builderReport = (await readFile(resolve(root, 'docs/r01/build/COMPAT-01.md'), 'utf8'))
-  .replaceAll('(../qa/COMPAT-01.md)', '(QA-STATUS.md)');
+const builderReport = (await readFile(resolve(root, 'docs/qualification/historical/COMPAT-01-build.md'), 'utf8'))
+  .replaceAll('(COMPAT-01-qa.md)', '(QA-STATUS.md)');
 const playerGuide = (await readFile(resolve(root, 'docs/player-compatibility.md'), 'utf8'))
-  .replaceAll('(r01/qa/COMPAT-01.md)', '(QA-STATUS.md)')
+  .replaceAll('(qualification/historical/COMPAT-01-qa.md)', '(QA-STATUS.md)')
   .replaceAll('(../build/presets/worldspeaker-god-preset-v1.zip)', '(worldspeaker-god-preset-v1.zip)')
   .replaceAll('(../presets/god/README.md)', '(god-preset-README.md)')
   .replaceAll('(../LICENSE)', '(LICENSE)')
   .replaceAll('(../compatibility/startup-config-v1.schema.json)', '(startup-config-v1.schema.json)');
-const qaStatus = await readFile(resolve(root, 'docs/r01/qa/COMPAT-01.md'), 'utf8');
+const qaStatus = await readFile(resolve(root, 'docs/qualification/historical/COMPAT-01-qa.md'), 'utf8');
 const deploymentManifest = await readFile(resolve(root, 'compatibility/deployment.json'), 'utf8');
 const startupSchema = await readFile(resolve(root, 'compatibility/startup-config-v1.schema.json'), 'utf8');
 const license = await readFile(resolve(root, 'LICENSE'));

@@ -19,7 +19,7 @@ test('assembleRelease enforces approval when its verifier is excluded and reruns
     writeFileSync(staleMarker, 'not a release artifact or qualification record\n');
 
     for (let attempt = 1; attempt <= 2; attempt += 1) {
-      const result = spawnSync(join(fixture, 'gradlew'), [
+      const result = spawnSync(process.env.WORLDSPEAKER_TEST_GRADLE ?? join(fixture, 'gradlew'), [
         '--offline', '--no-daemon', '--console=plain', '--max-workers=1', '-PlocalDevelopment=true', '-p', fixture,
         'assembleRelease', '-x', 'verifyReleaseCompatibility',
       ], {
@@ -51,9 +51,9 @@ function copyFixture(destination) {
   const files = [
     'LICENSE', 'build.gradle', 'buildscript-gradle.lockfile', 'gradle.lockfile', 'gradle.properties',
     'gradlew', 'settings.gradle',
-    'gradle', 'compatibility', 'src', 'presets/god', 'tools/presets',
+    'gradle', 'gradle-lockfiles', 'compatibility', 'src', 'presets/god', 'tools/presets', 'tools/package.json',
     'build/presets/worldspeaker-god-preset-v1.zip',
-    'docs/compatibility.md', 'docs/r01/build/COMPAT-01.md',
+    'docs/compatibility.md', 'docs/qualification/historical/COMPAT-01-build.md',
     'tools/compat/validate-contract.mjs', 'tools/compat/generate-companion-facts.mjs',
   ];
   for (const path of files) {
@@ -75,5 +75,6 @@ function copyFixture(destination) {
     },
   });
   symlinkSync(join(sourceCompanion, 'node_modules'), join(targetCompanion, 'node_modules'), 'dir');
+  symlinkSync(join(repository, 'tools/node_modules'), join(destination, 'tools/node_modules'), 'dir');
   chmodSync(join(destination, 'gradlew'), 0o755);
 }

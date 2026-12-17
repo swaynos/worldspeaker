@@ -14,16 +14,15 @@ const guidePrivacySection = guidePrivacyStart < 0
   ? ''
   : playerGuide.slice(guidePrivacyStart, guideNextSection < 0 ? undefined : guideNextSection);
 
-test('README states the shared-context limits and links to current player guidance', () => {
+test('README distinguishes native player scopes from legacy shared context without promising confidentiality', () => {
   assert.match(readme, /`\/worldspeaker ask <text>` keeps its input out of public\s+chat/);
-  assert.match(readme, /command input, local acknowledgements, and requester-targeted answers\s+enter the same shared character\/game context/);
-  assert.match(readme, /not confidential between\s+players/);
-  assert.match(readme, /Natural-address and recognized follow-up input remains its original\s+public Minecraft chat line, visible to other players/);
-  assert.match(readme, /Reply targeting is not a\s+privacy guarantee/);
-  assert.match(readme, /Private administration is intended to stay separate and is\s+not intentionally copied into gameplay/);
-  assert.match(readme, /actual OpenClaw\s+workspace\/bootstrap\/memory isolation is unverified/);
-  assert.match(readme, /stop deployment until\s+actual-host evidence verifies it/);
-  assert.match(readme, /\[conversation context and privacy\s+section of the player guide\]\(docs\/player-compatibility\.md#conversation-context-and-privacy\)/);
+  assert.match(readme, /natural-address input is ordinary public Minecraft\s+chat/);
+  assert.match(readme, /does not make\s+the external model or administrators unable to access the conversation/);
+  assert.match(readme, /native companion implements player-scoped session epochs and memory expiry/);
+  assert.match(readme, /genuine multiplayer isolation.*wider host's bootstrap, workspace,\s+retention and administrative boundaries are not fully qualified/s);
+  assert.match(readme, /Do not promise confidential conversations or deploy\s+on the strength of targeted replies or unit tests alone/);
+  assert.match(readme, /\[Client and command guide\]\(docs\/player-compatibility\.md\)/);
+  assert.match(playerGuide, /shared-session discussion\s+below describes the legacy companion/);
   assert.doesNotMatch(readme, /docs\/r01\/(?:qa|build)\/CONV-04\.md/);
 
   assert.ok(guidePrivacySection, 'the linked guide privacy heading must exist');

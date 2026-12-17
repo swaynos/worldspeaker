@@ -39,7 +39,7 @@ Non-item abilities remain unavailable. The native Zeus character card is
 distinct from the historical, still-blocked God preset publication path.
 
 **Conversation privacy:** natural-address input is ordinary public Minecraft
-chat. `/worldspeaker ask <text>` avoids that public input line; it does not make
+chat. `/worldspeaker ask <text>` keeps its input out of public chat; it does not make
 the external model or administrators unable to access the conversation. The
 native companion implements player-scoped session epochs and memory expiry,
 but genuine multiplayer isolation and the wider host's bootstrap, workspace,
@@ -151,6 +151,10 @@ and older host-repair findings remain useful context, not the current integratio
 - [Development handover and next engineering work](docs/NEXT-ITERATION.md)
 - [Authenticated exchange milestone and qualification limits](docs/qualification/authenticated-exchange-2026-12-16.md)
 - [Independent native builds](docs/native-independent-build.md)
+- [Client and command guide](docs/player-compatibility.md)
+- [Historical builder report](docs/qualification/historical/COMPAT-01-build.md)
+  and [previous QA decision](docs/qualification/historical/COMPAT-01-qa.md)
+  (superseded 1.21.1 evidence, not current qualification)
 - [Product specification: actors, epics, stories, and acceptance criteria](docs/specification.md)
 - [Deterministic ability and permission contract](docs/ability-contract.md)
 - [Architecture and interaction design](docs/architecture.md)

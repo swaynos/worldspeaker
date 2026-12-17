@@ -17,14 +17,16 @@ test('public and packaged compatibility docs point to current QA and reject hist
 
   const readme = readFileSync(join(root, 'README.md'), 'utf8');
   const requirements = readFileSync(join(root, 'docs/compatibility.md'), 'utf8');
-  const builderReport = readFileSync(join(root, 'docs/r01/build/COMPAT-01.md'), 'utf8');
+  const builderReport = readFileSync(join(root, 'docs/qualification/historical/COMPAT-01-build.md'), 'utf8');
   const build = readFileSync(join(root, 'build.gradle'), 'utf8');
   const deployment = JSON.parse(readFileSync(join(root, 'compatibility/deployment.json'), 'utf8'));
 
-  assert.match(readme, /\[current QA decision\]\(docs\/r01\/qa\/COMPAT-01\.md\)/);
-  assert.match(readme, /historical builder report/);
-  assert.match(requirements, /\[previous QA decision\]\(r01\/qa\/COMPAT-01\.md\)/);
-  assert.match(requirements, /\[builder report\]\(r01\/build\/COMPAT-01\.md\)/);
+  assert.match(readme, /NOT production\s+deployed, release-qualified, or accepted/);
+  assert.match(readme, /\[milestone qualification record\]\(docs\/qualification\/authenticated-exchange-2026-12-16\.md\)/);
+  assert.match(readme, /\[Historical builder report\]\(docs\/qualification\/historical\/COMPAT-01-build\.md\)/);
+  assert.match(readme, /\[previous QA decision\]\(docs\/qualification\/historical\/COMPAT-01-qa\.md\)/);
+  assert.match(requirements, /\[previous QA decision\]\(qualification\/historical\/COMPAT-01-qa\.md\)/);
+  assert.match(requirements, /\[builder report\]\(qualification\/historical\/COMPAT-01-build\.md\)/);
   assert.equal(deployment.qualification.state, 'unqualified');
   assert.match(requirements, /Current qualification decision: UNQUALIFIED/);
   assert.ok(requirements.includes(`The Minecraft ${deployment.target.minecraft} port requires`));

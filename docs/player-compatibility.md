@@ -1,5 +1,14 @@
 # Player compatibility
 
+**Native milestone update (2026-12-16):** authenticated exchange gameplay now
+works through stock OpenClaw 2026.12.4 in an isolated restored world. The native
+companion implements player-scoped session epochs; the shared-session discussion
+below describes the legacy companion and is not its routing specification.
+Neither path has full multiplayer confidentiality qualification. This guide's
+older smoke and God-preset sections are historical. Read the repository
+README and development handover for the current native scope. No live SMP
+deployment or supported release is claimed.
+
 **Product target:** Minecraft Java Edition **26.3**, verified as the latest stable
 release on 2026-12-05 in [Mojang's version manifest](https://launchermeta.mojang.com/mc/game/version_manifest_v2.json).
 The current candidate is unqualified. The previous 1.21.1 candidate and its FAIL
@@ -26,7 +35,7 @@ conversation qualification.
 The smoke depends on an **experimental repaired OpenClaw build**, not stock
 OpenClaw. Formal pinned-Linux qualification and host privacy isolation remain
 unverified; persona use remains **INACTIVE / BLOCKED**, and both abilities remain
-unavailable. The [latest qualification QA decision](r01/qa/COMPAT-01.md) records
+unavailable. The [latest qualification QA decision](qualification/historical/COMPAT-01-qa.md) records
 FAIL for the historical 1.21.1 candidate; the current 26.3 candidate still
 requires fresh artifact-bound qualification evidence.
 
@@ -406,6 +415,6 @@ untrusted client package to work around a server's policy.
 The Minecraft 26.3/Fabric candidate is **selected and unqualified**, not a
 supported release. Offline code and package checks cannot prove an unmodified
 client can join, see a reply, or receive a useful provider-backed answer. The
-[latest COMPAT-01 QA decision](r01/qa/COMPAT-01.md) records FAIL for the historical
+[latest COMPAT-01 QA decision](qualification/historical/COMPAT-01-qa.md) records FAIL for the historical
 1.21.1 candidate; it does not qualify the 26.3 port. The current qualification
 decision is **UNQUALIFIED**. This page is player guidance, not qualification evidence.

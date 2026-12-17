@@ -75,6 +75,7 @@ npm --prefix companion test
 gradle --offline --no-daemon --max-workers=1 assembleProductionJar
 node --test --test-concurrency=1 tools/compat/verify-server-only.test.mjs
 node --test --test-concurrency=1 tools/abilities/*.test.mjs tools/compat/*.test.mjs tools/dialogue/*.test.mjs tools/presets/*.test.mjs
+gradle --offline --no-daemon --max-workers=1 assembleProductionJar
 sh companion/native/build.sh
 sh tools/native-check/discord.sh
 git diff --check
@@ -94,6 +95,9 @@ logs before retrying.
 
 `assembleProductionJar` must run without `-PlocalDevelopment=true`; verify the
 packaged `LOCAL_DEVELOPMENT_ALLOWED` constant is the string `false`.
+Toolchain guard tests deliberately rebuild development metadata, so rebuild the
+production JAR after all tooling tests before retaining or distributing it.
+Historical packaging reports are now tracked public summaries, not ignored files.
 Follow [independent native builds](native-independent-build.md) for separate
 Minecraft and plugin source inputs, packaged-host verification and its limits.
 The Discord harness uses synthetic interactions and disposable mutual-TLS

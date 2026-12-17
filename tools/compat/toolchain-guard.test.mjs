@@ -49,7 +49,7 @@ function assertHostRefusal(output, result) {
 }
 
 function runGradle(args, testLabel) {
-  return runBoundedSubprocess('./gradlew', ['--offline', '--no-daemon', '--console=plain', '--max-workers=1', ...args], {
+  return runBoundedSubprocess(process.env.WORLDSPEAKER_TEST_GRADLE ?? './gradlew', ['--offline', '--no-daemon', '--console=plain', '--max-workers=1', ...args], {
     cwd: repository,
     timeoutMs: 300_000,
     maxBuffer: 16 * 1024 * 1024,

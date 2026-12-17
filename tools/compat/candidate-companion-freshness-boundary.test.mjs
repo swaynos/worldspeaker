@@ -76,7 +76,7 @@ test('assembleCandidate rejects a stale TGZ before deleting output when packager
     writeFileSync(outputArchivePath, staleArchiveBytes);
     const beforeNames = readdirSync(output).sort();
 
-    const result = spawnSync(join(fixture, 'gradlew'), [
+    const result = spawnSync(process.env.WORLDSPEAKER_TEST_GRADLE ?? join(fixture, 'gradlew'), [
       '--offline', '--no-daemon', '--console=plain', '--max-workers=1', '-PlocalDevelopment=true', '-p', fixture,
       'assembleCandidate',
       '-x', 'verifyServerOnly',
@@ -129,7 +129,7 @@ test('candidate action boundary rejects a stale inner preset before output mutat
     writeFileSync(outputArchivePath, 'existing candidate archive marker\n');
     const beforeNames = readdirSync(output).sort();
 
-    const result = spawnSync(join(fixture, 'gradlew'), [
+    const result = spawnSync(process.env.WORLDSPEAKER_TEST_GRADLE ?? join(fixture, 'gradlew'), [
       '--offline', '--no-daemon', '--console=plain', '--max-workers=1', '-PlocalDevelopment=true', '-p', fixture,
       'assembleCandidate',
       '-x', 'verifyServerOnly', '-x', 'packageCompanion', '-x', 'packageGodPreset', '-x', 'verifyGodPreset',
@@ -200,8 +200,8 @@ function createArchive(fixture, archivePath, manifest, inputDirectoryName,
 function copyGradleFixture(destination) {
   const paths = [
     'LICENSE', 'build.gradle', 'buildscript-gradle.lockfile', 'gradle.lockfile', 'gradle.properties',
-    'gradlew', 'settings.gradle', 'gradle', 'compatibility', 'src', 'presets/god', 'tools/presets',
-    'docs/compatibility.md', 'docs/r01/build/COMPAT-01.md',
+    'gradlew', 'settings.gradle', 'gradle', 'gradle-lockfiles', 'compatibility', 'src', 'presets/god', 'tools/presets',
+    'docs/compatibility.md', 'docs/qualification/historical/COMPAT-01-build.md',
     'tools/compat/companion-package-freshness.mjs', 'tools/compat/verify-companion-package-archive.mjs',
   ];
   for (const path of paths) {

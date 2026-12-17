@@ -7,8 +7,8 @@ Qualification requires the exact artifacts, recorded clean-install and vanilla-c
 tests, and independent QA/stakeholder approval. No game abilities are available.
 
 **Current qualification decision: UNQUALIFIED.** The Minecraft 26.3 port requires
-fresh artifact-bound verification. The [previous QA decision](r01/qa/COMPAT-01.md)
-and [builder report](r01/build/COMPAT-01.md) concern the old 1.21.1 candidate;
+fresh artifact-bound verification. The [previous QA decision](qualification/historical/COMPAT-01-qa.md)
+and [builder report](qualification/historical/COMPAT-01-build.md) concern the old 1.21.1 candidate;
 they are historical evidence, not qualification of this candidate.
 That previous candidate's qualification decision remains FAIL.
 
@@ -611,6 +611,6 @@ and needs fresh artifact-bound evidence. A clean preflight does not make that ol
 pair usable, prove an actual host, authorize server execution, or qualify any
 build. No running server is needed for this procedure.
 
-See the [previous QA decision](r01/qa/COMPAT-01.md) for historical blockers and the
-[historical builder report](r01/build/COMPAT-01.md) for preserved local-run
+See the [previous QA decision](qualification/historical/COMPAT-01-qa.md) for historical blockers and the
+[historical builder report](qualification/historical/COMPAT-01-build.md) for preserved local-run
 results. The canonical facts are in the [deployment manifest](../compatibility/deployment.json).
