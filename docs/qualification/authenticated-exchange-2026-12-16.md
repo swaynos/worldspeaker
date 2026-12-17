@@ -67,8 +67,8 @@ retained rather than excluded from the evidence. No performance SLA is accepted.
 | Server-only compatibility | `786e17b` | 33 | 0 / 0 |
 | Native companion after wording fix | `795dc1b` | 16 | 0 / 0 |
 
-The combined historical baseline of 1,049 is not itself a fresh integrated run.
-The fresh closeout measurements are recorded separately below after execution.
+The combined historical baseline is 1,149 (not the earlier plan's arithmetic
+error of 1,049). Historical counts are not themselves a fresh integrated run.
 
 Gameplay-tested packages:
 
@@ -79,6 +79,53 @@ Gameplay-tested packages:
 
 The companion wording fix changes subsequent package bytes. These old hashes
 identify demonstrated artifacts; they are not the final milestone build hashes.
+
+## Fresh closeout verification
+
+A fresh full clone passed the following checks using the pinned Node/npm and
+Temurin/Gradle tools on macOS ARM64. Java was rerun by the toolchain regression;
+the final JUnit XML contains 757 tests, no failures, no errors and no skips.
+The code and tooling verification revision is `b770eaf`; the tagged source adds
+this result documentation. Minecraft, companion and economic runtime source is
+unchanged from `795dc1b`.
+
+| Check | Fresh result |
+| --- | --- |
+| Java and Gradle `check` | 757 passed, zero failed/error/skipped; load-harness assembly passed |
+| Economy | 120 passed, zero failed/skipped |
+| Companion TypeScript | 219 passed; typecheck passed |
+| Companion archive | 4 passed |
+| Native companion | 16 passed |
+| Server-only regression | 33 passed, zero failed/skipped |
+| Wider tools/compatibility/ability/dialogue/preset sweep | 187 passed, zero failed; one deliberate wrong-JDK-only probe skipped on the exact pinned JDK |
+| Packaged Discord integration | Open and restricted synthetic command paths passed without agent dispatch |
+| Independent Fabric build | Companion source absent; production-mode server-only JAR passed |
+| Independent native build | Java source absent; package allowlist passed; installed in a clean stock OpenClaw 2026.12.4 prefix and imported successfully |
+| Saved gameplay journal | Reopened with the final standalone JAR; completed exact terms, explicit consent, both receipts, no outstanding obligation |
+
+The wider tooling sweep includes the same 33 server-only tests; do not add
+them twice to claim unique coverage. The deliberately skipped probe requires
+a genuinely different JDK, which was not installed. No test was disabled to
+obtain a pass.
+
+Full and separated-source builds produced identical bytes:
+
+| Final package | SHA-256 |
+| --- | --- |
+| Server-only JAR | `49d7c423f39ab86bec8bc1e291104a53d608ad7e68c4d9274945d750da19ba88` |
+| Native companion | `4b1c5a7c9b25d13e8238ce891e5555390dbad263db97665c5872aecb681304df` |
+
+The final JAR contains 495 classes and 518 entries. Its generated
+`LOCAL_DEVELOPMENT_ALLOWED` constant is the string `false`. Rebuild the JAR
+after toolchain tests, which deliberately generate development metadata.
+
+Failed clean-checkout attempts remain in the evidence. The first lacked the
+compiled companion fixtures (64 Java failures, six skips); correcting the
+documented build order cleared all of them. The wider sweep then reproduced
+ten failures involving ignored historical reports, absent wrapper dependencies
+and stale documentation assertions. Tracked public historical summaries,
+correct fixture inputs and explicit pinned-Gradle selection repaired those
+reproductions without changing game code or weakening release enforcement.
 
 ## Evidence and recovery
 
