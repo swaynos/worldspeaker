@@ -197,7 +197,10 @@ Then continue in dependency order:
    approved economic requirements.
 4. **Administration and persistence:** qualify current Discord posting rights
    for every operation, real human-issued commands, revocation, obligation
-   administration, memory restart/expiry and cross-player isolation.
+   administration, whole-gateway memory restart/expiry and cross-player isolation.
+   Source-only [memory-expiry hardening](player-memory.md) durably revokes an
+   observed expired epoch instead of reviving it after a clock rollback; this is
+   not deployed or a genuine model/multiplayer demonstration.
 5. **Release qualification:** restored-world recovery and rollback, independent
    installation, real multiplayer privacy, genuine Simple Voice Chat audio and
    representative player-visible latency under documented workload/failures.

@@ -16,7 +16,14 @@ export async function openMemory(root,days,binding,remove,clock=Date.now){
   db.exec('CREATE TABLE IF NOT EXISTS scopes (id TEXT PRIMARY KEY, epoch TEXT NOT NULL, born INTEGER NOT NULL, revoked INTEGER NOT NULL) STRICT');
   const key=player=>createHash('sha256').update(JSON.stringify([binding.serverId,binding.worldId,binding.characterId,binding.agentId,player])).digest('hex');
   const read=id=>db.prepare('SELECT * FROM scopes WHERE id=?').get(id);
-  const expired=row=>row.revoked||clock()<row.born||clock()-row.born>=days*86400000;
+  // Observed expiry is a durable revocation, not a reversible comparison with wall time.
+  const expired=row=>{
+    if(!row||row.revoked)return true;
+    const now=clock();
+    if(Number.isSafeInteger(now)&&now>=row.born&&now-row.born<days*86400000)return false;
+    db.prepare('UPDATE scopes SET revoked=1 WHERE id=? AND epoch=?').run(row.id,row.epoch);
+    return true;
+  };
   const busy=new Set();
   async function erase(id){
     const row=read(id);if(!row)return false;
