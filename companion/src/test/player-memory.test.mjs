@@ -14,18 +14,26 @@ test('restart, distinct players and worlds, expiry and failed deletion stay isol
  mem=await start();const again=mem.acquire('a');assert.equal(again.epoch,a.epoch);await assert.rejects(mem.forget('a'));assert.equal(again.valid(),false);again.release();await assert.rejects(mem.sweep());mem.close();
  mem=await start();assert.throws(()=>mem.acquire('a'));fail=false;await mem.sweep();assert.deepEqual(removed,[a.epoch]);const fresh=mem.acquire('a');assert.notEqual(fresh.epoch,a.epoch);fresh.release();const second=mem.acquire('b');assert.equal(second.epoch,b.epoch);now=86400000;assert.equal(second.valid(),false);second.release();await mem.sweep();assert.ok(removed.includes(b.epoch));assert.ok(!removed.includes(other.epoch));mem.close();
 });
-test('only configured authorized Discord channel can forget one player',async t=>{
+test('only a current human poster in the configured Discord channel can forget one player',async t=>{
  const root=await directory(t),mem=await openMemory(root,7,binding,async()=>{});const uuid='11111111-1111-4111-8111-111111111111';const lease=mem.acquire(uuid);lease.release();let cmd;
  const channel='123456789012345678';registerAdmin({config:{channels:{discord:{token:'fixture'}}},pluginConfig:{administration:{channel,account:'default'}},registerCommand:x=>cmd=x},p=>mem.forget(p));
  const ctx={channel:'discord',channelId:channel,from:`discord:channel:${channel}`,senderId:'223456789012345678',accountId:'default',isAuthorizedSender:true,args:`memory forget ${uuid}`};
- for(const patch of [{channel:'worldspeaker'},{channelId:'other'},{isAuthorizedSender:false},{messageThreadId:'other'},{accountId:'other'}])assert.equal((await cmd.handler({...ctx,...patch})).text,'Unavailable here.');
+ for(const patch of [{channel:'worldspeaker'},{channelId:'other'},{isAuthorizedSender:'true'},{messageThreadId:'other'},{accountId:'other'}])assert.equal((await cmd.handler({...ctx,...patch})).text,'Unavailable here.');
  const guild='323456789012345678';let permissions='1024';
  t.mock.method(globalThis,'fetch',async url=>Response.json(url.endsWith('/channels/'+channel)
    ? {id:channel,guild_id:guild,type:0,permission_overwrites:[]}
    : url.endsWith('/guilds/'+guild)?{id:guild,roles:[{id:guild,permissions}]}:{user:{id:ctx.senderId},roles:[]}));
  assert.match((await cmd.handler(ctx)).text,/Posting permission unavailable/);
  permissions='3072';
- assert.match((await cmd.handler(ctx)).text,/Active player session removed/);assert.match((await cmd.handler(ctx)).text,/No managed/);mem.close();
+ // SDK sender-list membership is not a second posting-rights policy.
+ for(const isAuthorizedSender of [false,true]){
+  mem.acquire(uuid).release();
+  assert.match((await cmd.handler({...ctx,isAuthorizedSender})).text,/Active player session removed/);
+  assert.match((await cmd.handler({...ctx,isAuthorizedSender})).text,/No managed/);
+ }
+ permissions='1024';
+ for(const isAuthorizedSender of [false,true])assert.match((await cmd.handler({...ctx,isAuthorizedSender})).text,/Posting permission unavailable/);
+ mem.close();
 });
 
 test('revoking one simultaneous lease invalidates its tools without disrupting the other player',async t=>{

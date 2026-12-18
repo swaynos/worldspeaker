@@ -51,6 +51,21 @@ const registry={commands:[],channels:[],plugins:[]};
 plugin.register({config:cfg,registrationMode:'full',pluginConfig:{administration:{account:'default',channel,identity:d,endpoint:`https://127.0.0.1:${server.address().port}/v1/economy`}},registerChannel(){},registerTool(){},registerCommand(command){registry.commands.push({command,pluginId:'worldspeaker',pluginName:'Worldspeaker'})}});
 await scope(registry,async()=>{
  const command=createPluginCommandRuntime().listNativeCandidates('discord').find(c=>c.name==='wsadmin');console.log('candidate',command?.name);
+ assert.equal(command.requireAuth,false,'plugin must not add a sender allowlist to the human posting policy');
+ async function direct(body,extra={}){
+  const dispatch=command.prepareDispatch(body);assert.equal(dispatch.kind,'plugin');
+  return dispatch.execute({senderId:'823456789012345678',channel:'discord',channelId:channel,
+   isAuthorizedSender:false,accountId:'default',from:`discord:channel:${channel}`,config:cfg,...extra});
+ }
+ let directStart=requests;
+ assert.match((await direct('inspect minecraft:diamond')).text,/1 DE.*valued/);assert.equal(requests-directStart,1);
+ directStart=requests;overrides=[{id:'823456789012345678',type:1,allow:'0',deny:'2048'}];
+ assert.match((await direct('prohibit minecraft:diamond')).text,/Posting permission unavailable/);
+ assert.equal(requests-directStart,0);overrides=[];
+ assert.equal((await direct('inspect minecraft:diamond',{gatewayClientScopes:[]})).text,'Unavailable here.');
+ assert.equal(requests-directStart,0);assert.equal(agentCalls,0);
+ console.log('PASS actual SDK admits current human posting rights with false sender-list flag, revokes access and rejects internal caller');
+
  const native=createDiscordNativeCommand({cfg,discordConfig:cfg.channels.discord,command,accountId:'default',sessionPrefix:'discord:slash',threadBindings:{getByThreadId(){},listBindings(){return []}},ephemeralDefault:true,dispatchReplyFromConfig(){agentCalls++;throw Error('unexpected agent dispatch')}});
  const replies=[];let arg='inspect minecraft:diamond';
  const interaction={id:'456789012345678901',client:{rest:{}},rawData:{channel_id:channel,member:{roles:[]}},user:{id:sender,username:'tester'},guild:{id:guild,name:'fixture'},channel:{id:channel,type:0,name:'admin'},options:{getString:()=>arg},async defer(){},async followUp(p){replies.push(p.content)},async reply(p){replies.push(p.content)},async editReply(p){replies.push(p.content)}};
@@ -68,7 +83,10 @@ await scope(registry,async()=>{
  await invoke(channel,sender,'inspect minecraft:diamond',/1 DE.*valued/,1);
  timedOut=true;await invoke(channel,sender,'refresh',/Posting permission unavailable/,0);timedOut=false;
  overrides=[];unavailable=true;await invoke(channel,sender,'status',/Posting permission unavailable/,0);unavailable=false;
- if(restricted) await invoke(channel,"823456789012345678","prohibit minecraft:diamond",/not authorized|not allowed/i,0);
+ if(restricted){
+  await invoke(channel,"823456789012345678","prohibit minecraft:diamond",/not authorized|not allowed/i,0);
+  console.log('HOST POLICY INCOMPATIBLE: a configured sender allowlist rejects a current poster before Worldspeaker; no bypass attempted');
+ }else await invoke(channel,'823456789012345678','inspect minecraft:diamond',/1 DE.*valued/,1);
  await invoke(other,sender,'prohibit minecraft:diamond',/Unavailable here/,0);
  await invoke(blocked,sender,'prohibit minecraft:diamond',/not allowed|not authorized|disabled/i,0);
  await invoke(channel,'723456789012345678','prohibit minecraft:diamond',/prohibited in both/,1);

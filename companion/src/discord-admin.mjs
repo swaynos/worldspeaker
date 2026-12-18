@@ -84,9 +84,12 @@ export function registerAdmin(api,forget) {
   const cfg=api.pluginConfig?.administration;
   if (!cfg) return;
   if (!/^[1-9]\d{16,19}$/.test(cfg.channel)||!cfg.account)throw Error('Invalid Discord administration binding');
-  api.registerCommand({name:'wsadmin',channels:['discord'],description:'Manage preferences, restrictions, catalogues and player memory.',acceptsArgs:true,requireAuth:true,
+  // The SDK flag is sender-allowlist membership, not Discord identity authentication.
+  // Our narrower authority is fresh REST-verified human posting permission below.
+  // Stock Discord still enforces its own channel/command admission before dispatch.
+  api.registerCommand({name:'wsadmin',channels:['discord'],description:'Manage preferences, restrictions, catalogues and player memory.',acceptsArgs:true,requireAuth:false,
     async handler(ctx){
-      if(ctx.channel!=='discord'||ctx.channelId!==cfg.channel||ctx.isAuthorizedSender!==true||ctx.accountId!==cfg.account||
+      if(ctx.channel!=='discord'||ctx.channelId!==cfg.channel||typeof ctx.isAuthorizedSender!=='boolean'||ctx.accountId!==cfg.account||
          ctx.from!==`discord:channel:${cfg.channel}`||ctx.messageThreadId!=null||ctx.threadParentId!=null||
          !ctx.senderId||ctx.gatewayClientScopes!=null) return {text:'Unavailable here.'};
       if (!await currentPoster(api.config?.channels?.discord,cfg,ctx.senderId)) return {text:'Posting permission unavailable.'};

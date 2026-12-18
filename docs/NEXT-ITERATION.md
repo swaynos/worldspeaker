@@ -201,6 +201,15 @@ Then continue in dependency order:
    Source-only [memory-expiry hardening](player-memory.md) durably revokes an
    observed expired epoch instead of reviving it after a clock rollback; this is
    not deployed or a genuine model/multiplayer demonstration.
+   Source-only [Discord posting-policy hardening](discord-administration.md)
+   removes the plugin's second SDK sender allowlist and tests both the real SDK
+   and stock native wrapper. A restrictive host gate is an incompatibility, not
+   posting-based acceptance; preserve it until a compatible targeted configuration
+   can be established without weakening unrelated host restrictions.
+   The source-only descriptor reader now distinguishes stable ancestor security
+   identity from unrelated sibling activity, retaining full source-file checks,
+   trusted permissions, fixed bounds and the packaged helper pin; see compatibility
+   documentation. This does not establish deployed race-safety.
 5. **Release qualification:** restored-world recovery and rollback, independent
    installation, real multiplayer privacy, genuine Simple Voice Chat audio and
    representative player-visible latency under documented workload/failures.
