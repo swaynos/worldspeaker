@@ -63,6 +63,12 @@ function identity(stat) {
   };
 }
 
+// Directory contents, link counts and timestamps can change when unrelated siblings
+// are created. Bind the trusted path/security identity, not its mutable contents.
+function directoryIdentity(stat) {
+  return { dev: stat.dev, ino: stat.ino, mode: stat.mode, uid: stat.uid, gid: stat.gid };
+}
+
 function sameIdentity(left, right) {
   return Object.keys(left).every((key) => left[key] === right[key]);
 }
@@ -96,7 +102,7 @@ async function inspectDirectories(filePath, serviceUid) {
     const directoryPath = paths[index];
     const stat = await lstat(directoryPath, { bigint: true });
     requireDirectory(stat, serviceUid, directoryPath === parent);
-    identities.push({ path: directoryPath, identity: identity(stat) });
+    identities.push({ path: directoryPath, identity: directoryIdentity(stat) });
   }
   return identities;
 }

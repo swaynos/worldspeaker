@@ -324,6 +324,14 @@ replacement, growth, hard-link, and ancestor changes. These checks rely on the
 service-account trust boundary and do not isolate against a hostile process with
 the same service UID.
 
+Directory rechecks bind every path segment to its device, inode, type/mode,
+owner and group, and independently revalidate the trusted permissions. Unrelated
+sibling creation/removal can change a directory's size, link count and timestamps
+without replacing that path; those content counters are not directory identity.
+The source file still requires complete descriptor/path metadata equality,
+including size, single-link status and change/modification times. Replacement,
+symlinks, ownership or permission changes still fail closed.
+
 This is implementation and offline test evidence, not runtime qualification.
 Pinned-Linux T4, vanilla-client testing, actual OpenClaw host/workspace
 isolation, the CHAR-02 publication gate, and runtime ability testing remain

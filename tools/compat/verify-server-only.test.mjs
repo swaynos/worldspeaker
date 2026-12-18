@@ -140,7 +140,7 @@ test('production JAR pins the bounded private-file helper bytes', () => {
   const helper = entries.get('org/worldspeaker/compat/private-file-reader.mjs');
   assert.ok(helper && helper.length > 0 && helper.length <= 16_384);
   assert.equal(createHash('sha256').update(helper).digest('hex'),
-    'd7f34ba48fca521fc79fcce880d7c828efb2ac37c680dbfda892e53664818405');
+    'bd7840e4504ec00998fa7df69580eb7bfda59df992bfd19112e5bc92a9990d3d');
 
   const mutated = new Map(entries);
   const changed = Buffer.from(helper);

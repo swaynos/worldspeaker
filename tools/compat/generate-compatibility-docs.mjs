@@ -148,6 +148,14 @@ closed without holding a Java startup thread in a blocking open. This describes
 implemented local-source checks; it is not a claim of deployed race-safety or
 qualification.
 
+Directory rechecks bind every path segment to its device, inode, type/mode,
+owner and group, and independently revalidate the trusted permissions. Unrelated
+sibling creation/removal can change a directory's size, link count and timestamps
+without replacing that path; those content counters are not directory identity.
+The source file still requires complete descriptor/path metadata equality,
+including size, single-link status and change/modification times. Replacement,
+symlinks, ownership or permission changes still fail closed.
+
 Java startup requires the actual Node.js \`${deployment.buildDependencies.helperNode}\`
 executable to be reachable from the trusted service-account \`PATH\`. The
 reader scans only absolute \`PATH\` entries, and the helper checks

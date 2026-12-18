@@ -30,7 +30,7 @@ import java.util.function.Consumer;
 
 /** Bounded startup-only bridge to the packaged Node descriptor reader. */
 final class PrivateFileReader {
-    static final String HELPER_SHA256 = "d7f34ba48fca521fc79fcce880d7c828efb2ac37c680dbfda892e53664818405";
+    static final String HELPER_SHA256 = "bd7840e4504ec00998fa7df69580eb7bfda59df992bfd19112e5bc92a9990d3d";
     private static final String HELPER_RESOURCE = "/org/worldspeaker/compat/private-file-reader.mjs";
     private static final int MAX_HELPER_BYTES = 16_384;
     private static final int MAX_IPC_BYTES = 4_096;

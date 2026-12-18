@@ -40,6 +40,8 @@ test('current requirements match the implemented bounded Node descriptor reader'
     'The helper is size-bounded and SHA-256 checked against the embedded pin before use;',
     'caps its request at 4,096 bytes, applies a two-second helper-exchange deadline',
     'checks file and directory metadata against the opened descriptor before and after bounded reads',
+    'Directory rechecks bind every path segment to its device, inode, type/mode, owner and group',
+    'The source file still requires complete descriptor/path metadata equality',
     'private configuration loading fails closed.',
     'Startup does not download Node or perform a global installation;',
     'This exact Node pin is also the OpenClaw host runtime candidate.',
