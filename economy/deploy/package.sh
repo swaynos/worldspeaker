@@ -3,4 +3,4 @@
 set -euo pipefail
 export COPYFILE_DISABLE=1
 tar czf "${1:?output archive required}" economy/deploy economy/fixtures/scenarios.mjs economy/schemas \
-  economy/src/{admin,config,core,rational,operator,player-assessment,repository-assessment}.mjs
+  economy/src/{admin,config,config-writer,typed-policy,core,rational,operator,player-assessment,repository-assessment}.mjs

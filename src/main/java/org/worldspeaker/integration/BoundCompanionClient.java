@@ -52,7 +52,7 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
     private static final Set<String> HEARTBEAT_FIELDS = Set.of("type", "protocol", "sequence");
     private static final Set<String> MESSAGE_FIELDS = Set.of("type", "protocol", "messageId", "requestId", "invocationId", "characterId", "replyAudience", "kind", "text");
     private static final Set<String> FAILURE_FIELDS = Set.of("type", "protocol", "requestId", "invocationId", "characterId", "replyAudience", "reason");
-    private static final long[] RECONNECT_DELAY_MS = {1000, 2000, 4000};
+    private static final long STABLE_PEER_RESET_NANOS = TimeUnit.SECONDS.toNanos(30);
 
     private final CompanionConfig config;
     private final RuntimeFacts localFacts;
@@ -101,6 +101,7 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
     private volatile long handshakeDeadlineNanos;
     private volatile long nextReconnectAtNanos;
     private volatile long nextHeartbeatAtNanos;
+    private volatile long authenticatedAtNanos;
 
     private static ScheduledThreadPoolExecutor newScheduler() {
         ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(1, runnable -> {
@@ -361,12 +362,13 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
     private void connect() {
         owner.assertOwnerThread();
         if (closed.get() || permanentlyUnavailable) return;
-        reconnectScheduled.set(false);
         long generation;
         List<OutboundFrame> failed;
         CompletableFuture<WebSocket> previousConnect;
         outboundLock.lock();
         try {
+            if (closed.get() || permanentlyUnavailable) return;
+            reconnectScheduled.set(false);
             generation = connectionGeneration.incrementAndGet();
             previousConnect = connectFuture;
             connectFuture = null;
@@ -404,7 +406,7 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
                 if (error != null) {
                     trySubmitOwner(() -> {
                         if (connectFuture == attempt) connectFuture = null;
-                        connectionLost(generation, null, "WS-COMPAT-CONNECTION-FAILED");
+                        connectionFailed(generation, null, error);
                     });
                 } else {
                     BoundedIoLane.SubmissionResult result = trySubmitOwner(() -> {
@@ -418,39 +420,72 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
                 }
             });
         } catch (RuntimeException failure) {
-            connectionLost(generation, null, "WS-COMPAT-CONNECTION-FAILED");
+            connectionLost(generation, null, "WS-COMPAT-CONNECTION-CONFIGURATION-INVALID", true);
         }
     }
 
-    private void scheduleReconnect() {
-        if (!reconnectScheduled.compareAndSet(false, true)) return;
-        int attempt = reconnectAttempts.getAndIncrement();
-        if (attempt >= RECONNECT_DELAY_MS.length || closed.get() || permanentlyUnavailable) {
-            reconnectScheduled.set(false);
-            privateDiagnostic.accept("WS-COMPAT-RECONNECT-EXHAUSTED");
-            return;
+    private void connectionFailed(long generation, WebSocket lostSocket, Throwable error) {
+        var decision = CompanionReconnectPolicy.failure(error);
+        connectionLost(generation, lostSocket, decision.reason(), !decision.retryable());
+    }
+    private void connectionClosed(long generation, WebSocket lostSocket, int code) {
+        String terminal = CompanionReconnectPolicy.terminalCloseReason(code);
+        connectionLost(generation, lostSocket, terminal == null ? "WS-COMPAT-COMPANION-DISCONNECTED" : terminal, terminal != null);
+    }
+
+    private void scheduleReconnect(long expectedGeneration) {
+        outboundLock.lock();
+        try {
+            if (closed.get() || permanentlyUnavailable || authenticated ||
+                    expectedGeneration != connectionGeneration.get() || reconnectScheduled.get()) return;
+            int attempt = reconnectAttempts.getAndUpdate(CompanionReconnectPolicy::advance);
+            nextReconnectAtNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(CompanionReconnectPolicy.delayMillis(attempt));
+            reconnectScheduled.set(true);
+        } finally {
+            outboundLock.unlock();
         }
-        nextReconnectAtNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(RECONNECT_DELAY_MS[attempt]);
+        safePrivateDiagnostic("WS-COMPAT-RECONNECT-SCHEDULED");
+    }
+
+    private boolean reconnectIfDue(long now) {
+        // Claim under the publisher's lock: an earlier sample cannot use a superseded deadline.
+        outboundLock.lock();
+        try {
+            if (!reconnectScheduled.get() || now - nextReconnectAtNanos < 0 ||
+                    closed.get() || permanentlyUnavailable || authenticated) return false;
+            reconnectScheduled.set(false);
+        } finally {
+            outboundLock.unlock();
+        }
+        connect();
+        return true;
     }
 
     private void connectionLost(long generation, WebSocket lostSocket, String reason) {
+        connectionLost(generation, lostSocket, reason, false);
+    }
+    private void connectionLost(long generation, WebSocket lostSocket, String reason, boolean terminal) {
         boolean wasAuthenticated;
+        boolean newlyTerminal;
+        long retiredGeneration;
         List<OutboundFrame> failedFrames;
         outboundLock.lock();
         try {
             if (closed.get() || generation != connectionGeneration.get() || (lostSocket != null && socket != lostSocket)) return;
             wasAuthenticated = authenticated;
+            newlyTerminal = terminal && !permanentlyUnavailable;
+            if (terminal) { permanentlyUnavailable = true; reconnectScheduled.set(false); }
             authenticated = false;
             if (lostSocket != null) socket = null;
-            connectionGeneration.incrementAndGet();
+            retiredGeneration = connectionGeneration.incrementAndGet();
             failedFrames = drainOutboundLocked(lostSocket);
+            if (newlyTerminal) gate.unavailable(reason);
+            else if (!permanentlyUnavailable) gate.disconnected();
         } finally {
             outboundLock.unlock();
         }
-        if (!permanentlyUnavailable) gate.disconnected();
-        if (wasAuthenticated) privateDiagnostic.accept(reason);
-        if (!closed.get() && !permanentlyUnavailable && reconnectAttempts.get() < RECONNECT_DELAY_MS.length) scheduleReconnect();
-        else if (!closed.get() && !permanentlyUnavailable) privateDiagnostic.accept("WS-COMPAT-RECONNECT-EXHAUSTED");
+        if (wasAuthenticated || newlyTerminal) privateDiagnostic.accept(reason);
+        if (!closed.get() && !permanentlyUnavailable) scheduleReconnect(retiredGeneration);
         notifyDelivery(failedFrames, OutboundDelivery.FAILED);
     }
 
@@ -668,7 +703,9 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
                 failedFrames = drainOutboundLocked(webSocket);
             } else {
                 authenticated = true;
-                lastPeerHealthNanos.set(System.nanoTime());
+                reconnectScheduled.set(false);
+                authenticatedAtNanos = System.nanoTime();
+                lastPeerHealthNanos.set(authenticatedAtNanos);
             }
         } finally {
             outboundLock.unlock();
@@ -1011,10 +1048,7 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
             requestOneOnOwner(deferredRequest);
             return;
         }
-        if (reconnectScheduled.get() && now >= nextReconnectAtNanos && !closed.get() && !permanentlyUnavailable) {
-            connect();
-            return;
-        }
+        if (reconnectIfDue(now)) return;
         WebSocket current = socket;
         long generation = connectionGeneration.get();
         CompletableFuture<WebSocket> pendingConnect = connectFuture;
@@ -1025,7 +1059,8 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
             return;
         }
         if (current != null && !authenticated && handshakeDeadlineNanos > 0 && now >= handshakeDeadlineNanos) {
-            failAuthentication(generation, current);
+            // A local deadline is not evidence of a bad proof or rejected credential.
+            failSocketGeneration(generation, current, "WS-COMPAT-HANDSHAKE-TIMEOUT");
             return;
         }
         if (current != null && authenticated) {
@@ -1033,6 +1068,7 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
                 failSocketGeneration(generation, current, "WS-COMPAT-COMPANION-DISCONNECTED");
                 return;
             }
+            if (now - authenticatedAtNanos >= STABLE_PEER_RESET_NANOS) reconnectAttempts.set(0);
             if (now >= nextHeartbeatAtNanos) {
                 long sequence = heartbeatSequence.incrementAndGet();
                 lastHeartbeatSent = sequence;
@@ -1196,7 +1232,7 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
         } finally {
             outboundLock.unlock();
         }
-        connectionLost(generation, webSocket, "WS-COMPAT-COMPANION-DISCONNECTED");
+        connectionClosed(generation, webSocket, statusCode);
         return CompletableFuture.completedFuture(null);
     }
 
@@ -1210,7 +1246,7 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
         } finally {
             outboundLock.unlock();
         }
-        connectionLost(generation, webSocket, "WS-COMPAT-CONNECTION-FAILED");
+        connectionFailed(generation, webSocket, error);
     }
 
     @Override
@@ -1218,6 +1254,7 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
         if (!closed.compareAndSet(false, true)) return;
         connectionGeneration.incrementAndGet();
         authenticated = false;
+        reconnectScheduled.set(false);
         scheduler.shutdownNow();
         owner.shutdownWithControl(this::closeTransportOnOwner, this::abortAfterShutdownTimeout);
     }
@@ -1306,7 +1343,7 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
         @Override
         public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
             if (isCurrent(generation, webSocket)) {
-                connectionLost(generation, webSocket, "WS-COMPAT-COMPANION-DISCONNECTED");
+                connectionClosed(generation, webSocket, statusCode);
             }
             return CompletableFuture.completedFuture(null);
         }
@@ -1314,7 +1351,7 @@ public final class BoundCompanionClient implements WebSocket.Listener, AutoClose
         @Override
         public void onError(WebSocket webSocket, Throwable error) {
             if (isCurrent(generation, webSocket)) {
-                connectionLost(generation, webSocket, "WS-COMPAT-CONNECTION-FAILED");
+                connectionFailed(generation, webSocket, error);
             }
         }
     }

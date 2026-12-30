@@ -68,6 +68,10 @@ const isolatedBoundary = ['assembleProductionJar', '-x', 'jar', '-x', 'verifySer
 
 test('fresh production artifact has the string false and passes the real server-only gate', () => {
   assert.ok(verifyJar(artifact).classes > 0);
+  const listing = run('jar', ['tf', artifact], repository);
+  assert.equal(listing.status, 0);
+  assert.doesNotMatch(listing.stdout, /org\/worldspeaker\/administration\//,
+    'the separate default-off administration artifact must not enter the native companion JAR');
   const result = run(join(javaBin, 'javap'), ['-constants', '-classpath', artifact,
     'org.worldspeaker.generated.DeploymentFacts'], repository);
   assert.equal(result.status, 0);

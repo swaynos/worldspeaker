@@ -72,7 +72,7 @@ async function execute(root, command) {
   if (JSON.stringify(previous?.deny ?? [])!==JSON.stringify(deny)) {
     const prohibitions = policy.prohibitions.filter(p=>p.id!==key);
     if (deny.length) prohibitions.push({id:key,targets:{items:[id]},deny,reason:'Discord administrator prohibition'});
-    await replaceExchangePolicy(roots,file,{...policy,prohibitions});
+    await replaceExchangePolicy(roots,file,{...policy,prohibitions},{expectedPolicy:policy});
   }
   const current = await loadOperatorConfig(roots);
   const saved = current.exchangePolicy.prohibitions.find(p=>p.id===key);

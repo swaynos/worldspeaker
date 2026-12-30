@@ -1,0 +1,10 @@
+{
+  "name": "@worldspeaker/administration",
+  "version": "0.1.0-dev.1",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "engines": {"node": "24.22.1"},
+  "peerDependencies": {"openclaw": "2026.12.4"},
+  "openclaw": {"extensions": ["./dist/plugin.mjs"]},
+  "files": ["dist", "openclaw.plugin.json"]
+}

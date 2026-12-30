@@ -170,6 +170,9 @@ ${constants}
 
 sourceSets.main.java.srcDir(generatedContractSources)
 sourceSets.main.resources.srcDir(generatedContractResources)
+// Administration has a separate, default-off artifact/entrypoint. Never fold its
+// bridge or independently qualified game APIs into the native companion mod.
+sourceSets.main.java.exclude('org/worldspeaker/administration/**')
 
 sourceSets {
     loadTest {

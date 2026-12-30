@@ -8,6 +8,7 @@
   },
   "scripts": {
     "test:economy": "node --test economy/test/*.test.mjs",
-    "check": "npm run test:economy"
+    "test:administration": "node --test companion/src/test/discord-*.test.mjs tools/administration/*.test.mjs",
+    "check": "npm run test:administration && npm run test:economy"
   }
 }

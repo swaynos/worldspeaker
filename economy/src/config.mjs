@@ -4,6 +4,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {withConfigurationWriter} from './config-writer.mjs';
 
 const MAX_CONFIG_BYTES = 1024 * 1024;
 const MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024;
@@ -650,19 +651,25 @@ export async function replaceOwnerRulesFile(roots, ownerRulesFile, ownerRules) {
   return replaceConfig(roots, ownerRulesFile, ownerRules, 'valuation.ownerRules');
 }
 
-export async function replaceExchangePolicy(roots, file, policy) {
+export async function replaceExchangePolicy(roots, file, policy, {expectedPolicy}={}) {
   await validateEconomyDocument(policy, 'exchange-policy-v1.schema.json', 'exchangePolicy');
   validateExchangePolicy(policy);
-  return replaceConfig(roots, file, policy, 'exchangePolicy');
+  return replaceConfig(roots, file, policy, 'exchangePolicy', expectedPolicy);
 }
 
-async function replaceConfig(roots, file, document, label) {
+async function replaceConfig(roots, file, document, label, expectedDocument) {
+  return withConfigurationWriter(roots, () => replaceConfigLocked(roots, file, document, label, expectedDocument));
+}
+
+async function replaceConfigLocked(roots, file, document, label, expectedDocument) {
   const target = await resolveContainedFile(
     file,
     roots.config,
     label,
   );
   const directory = path.dirname(target);
+  if(expectedDocument!==undefined&&stableJson(await readJson(target,label))!==stableJson(expectedDocument))
+    throw new EconomyConfigError('Configuration changed before owner replacement');
   const realDirectory = await realpath(directory);
   if (!contained(realDirectory, roots.config)) {
     throw new EconomyConfigError('Configuration directory escapes config/');

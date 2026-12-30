@@ -59,13 +59,14 @@ export function mayPost(channel, guild, member, sender) {
   return (permissions & required) === required;
 }
 
-async function currentPoster(discord, cfg, sender) {
+export async function currentPoster(discord, cfg, sender, {signal:callerSignal}={}) {
   try {
     if (!snowflake(sender)) return false;
     const account = discord?.accounts?.[cfg.account] ?? (cfg.account === 'default' ? discord : null);
     const token = account?.token;
     if (discord?.enabled === false || account?.enabled === false || typeof token !== 'string' || !token.trim()) return false;
-    const signal = AbortSignal.timeout(6000);
+    const signal = AbortSignal.any([AbortSignal.timeout(6000),...(callerSignal?[callerSignal]:[])]);
+    if (signal.aborted) return false;
     async function read(path) {
       const response = await fetch('https://discord.com/api/v10/'+path, {signal,redirect:'error',cache:'no-store',
         headers:{Authorization:'Bot '+token.replace(/^Bot /,''),'User-Agent':'DiscordBot (https://openclaw.ai, 1.0)'}});
@@ -73,7 +74,8 @@ async function currentPoster(discord, cfg, sender) {
       return response.json();
     }
     const channel = await read('channels/'+cfg.channel);
-    if (channel.id !== cfg.channel || channel.type !== 0 || !snowflake(channel.guild_id)) return false;
+    if (channel.id !== cfg.channel || channel.type !== 0 || !snowflake(channel.guild_id) ||
+        (cfg.guild !== undefined && (!snowflake(cfg.guild) || channel.guild_id !== cfg.guild))) return false;
     const path = 'guilds/'+channel.guild_id;
     const [guild,member] = await Promise.all([read(path),read(path+'/members/'+sender)]);
     return mayPost(channel,guild,member,sender);

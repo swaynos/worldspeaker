@@ -84,6 +84,7 @@ async (request, sendFinal, isLive, abilityDiscovery) => {
 
 const internals = transport as unknown as {
   peer?: {
+    socket: { close: (code: number, reason: string) => void };
     requests: Map<string, unknown>;
     cancelledRequests: Set<string>;
     retainedEvents: Map<string, string>;
@@ -183,6 +184,13 @@ input.on('line', (line) => {
       record?.resolve();
       pending.delete(requestId);
       emit({ kind: 'cleared', requestId, pendingCount: pending.size });
+      return;
+    }
+    if (line === 'DROP') {
+      const peer = internals.peer;
+      if (!peer) throw new Error('controlled transient disconnect requires a peer');
+      peer.socket.close(1001, 'controlled transient fixture');
+      emit({ kind: 'dropped', peerSerial: readyPeerSerial });
       return;
     }
     if (line === 'SNAPSHOT') {

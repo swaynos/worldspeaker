@@ -242,3 +242,9 @@ build artifacts are retained on the engineering host. The historical customized
 OpenClaw recovery repository and production backups remain separate. The live
 SMP, both existing sandboxes, stock OpenClaw agents and authentication are outside
 this milestone's cleanup boundary.
+
+## Source-only transport recovery
+
+The [companion recovery extension](transport-recovery.md) is integrated for
+offline qualification, not deployed or accepted as hosted recovery. It separates
+outages from denial and fences retry intent; preserve production and exchange-off.

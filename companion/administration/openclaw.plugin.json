@@ -1,0 +1,18 @@
+{
+  "id": "worldspeaker-administration",
+  "activation": {"onStartup": true},
+  "contracts": {"tools": ["worldspeaker_admin_status", "worldspeaker_admin_players"]},
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["guild", "channel", "account", "agent", "endpoint", "identity"],
+    "properties": {
+      "guild": {"type": "string", "pattern": "^[1-9][0-9]{16,19}$"},
+      "channel": {"type": "string", "pattern": "^[1-9][0-9]{16,19}$"},
+      "account": {"type": "string", "minLength": 1},
+      "agent": {"type": "string", "minLength": 1},
+      "endpoint": {"type": "string", "pattern": "^https://"},
+      "identity": {"type": "string", "minLength": 1}
+    }
+  }
+}

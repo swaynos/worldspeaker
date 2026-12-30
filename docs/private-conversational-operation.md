@@ -74,6 +74,12 @@ normally. A healthy Minecraft container alone does not prove its character
 connection has recovered. Do not change retry limits or bypass authentication as
 part of an operational restart.
 
+The [source-only recovery extension](transport-recovery.md) changes transient
+backoff and terminal-denial handling, but is not installed in this milestone.
+Do not assume its behavior is active until a separately authorized matching
+package upgrade is verified. The installed recovery instructions above remain
+in force.
+
 Ordinary public chat deliberately addressing Zeus and `/worldspeaker ask TEXT`
 are the player interfaces. Ambient messages, whispers and passive offerings must
 not initiate an agent turn. Character speech uses the plain `Zeus:` form, not a

@@ -44,7 +44,17 @@ class BoundCompanionCancellationContractTest {
     private static final String SERVER_EPOCH = "00000000-0000-4000-8000-000000000019";
     @Test
     @Timeout(value = 25, unit = TimeUnit.SECONDS)
-    void javaCancellationUsesV5IdentityAndCannotReviveOrReplayAcrossReplacementPeer() throws Exception {
+    void protocolRejectionRequiresExplicitReplacementAndCannotReviveOrReplayCancellation() throws Exception {
+        exerciseReplacement(true);
+    }
+
+    @Test
+    @Timeout(value = 25, unit = TimeUnit.SECONDS)
+    void transientDisconnectAutomaticallyReauthenticatesWithoutReplayingRequestOrCancellation() throws Exception {
+        exerciseReplacement(false);
+    }
+
+    private static void exerciseReplacement(boolean protocolRejected) throws Exception {
         String nodeVersion = readNodeVersion();
         assumeTrue(DeploymentFacts.NODE_VERSION.equals(nodeVersion),
                 "the real transport handshake requires pinned Node " + DeploymentFacts.NODE_VERSION +
@@ -68,8 +78,9 @@ class BoundCompanionCancellationContractTest {
         gate.checkLocal(local);
         AtomicInteger inboundMessages = new AtomicInteger();
         NodeTransportPeer node = new NodeTransportPeer(repository, port, encodedSecret);
+        LinkedBlockingQueue<String> diagnostics = new LinkedBlockingQueue<>();
         BoundCompanionClient client = new BoundCompanionClient(config, local, gate,
-                ignored -> inboundMessages.incrementAndGet(), ignored -> {});
+                ignored -> inboundMessages.incrementAndGet(), diagnostics::add);
         try {
             node.awaitEvent(event -> "started".equals(string(event, "kind")), 3);
             client.start();
@@ -122,27 +133,47 @@ class BoundCompanionCancellationContractTest {
                     "the production transport retains the canceled request identity on its original peer");
             assertFalse(liveness.get("requestRetained").getAsBoolean());
 
-            UUID conflictingInvocation = distinctUuid(requestId, invocationId);
-            CountDownLatch mismatchSent = new CountDownLatch(1);
-            assertTrue(client.cancelDialogueRequest(requestId.toString(), conflictingInvocation.toString(),
-                    playerId.toString(), originalGeneration, ignored -> mismatchSent.countDown()));
-            assertTrue(mismatchSent.await(3, TimeUnit.SECONDS), "the conflicting cancel reaches the original transport");
-            JsonObject mismatch = node.awaitEvent(item -> "cancel".equals(string(item, "kind")) &&
-                    conflictingInvocation.toString().equals(string(item, "invocationId")), 3);
-            assertEquals(1, integer(mismatch, "peerId"));
-            assertEquals(requestId.toString(), string(mismatch, "requestId"));
-            assertNotEquals(invocationId.toString(), string(mismatch, "invocationId"));
+            BoundCompanionClient requestOwner = client;
+            if (protocolRejected) {
+                UUID conflictingInvocation = distinctUuid(requestId, invocationId);
+                CountDownLatch mismatchSent = new CountDownLatch(1);
+                assertTrue(client.cancelDialogueRequest(requestId.toString(), conflictingInvocation.toString(),
+                        playerId.toString(), originalGeneration, ignored -> mismatchSent.countDown()));
+                assertTrue(mismatchSent.await(3, TimeUnit.SECONDS), "the conflicting cancel reaches the original transport");
+                JsonObject mismatch = node.awaitEvent(item -> "cancel".equals(string(item, "kind")) &&
+                        conflictingInvocation.toString().equals(string(item, "invocationId")), 3);
+                assertEquals(1, integer(mismatch, "peerId"));
+                assertEquals(requestId.toString(), string(mismatch, "requestId"));
+                assertNotEquals(invocationId.toString(), string(mismatch, "invocationId"));
+                assertEquals("WS-COMPAT-PROTOCOL", diagnostics.poll(3, TimeUnit.SECONDS),
+                        "an explicit protocol rejection is terminal, not a recoverable outage");
+                assertFalse(client.isReady());
+                client.close();
+                CompatibilityGate freshGate = new CompatibilityGate(binding);
+                freshGate.checkLocal(local);
+                client = new BoundCompanionClient(config, local, freshGate,
+                        ignored -> inboundMessages.incrementAndGet(), diagnostics::add);
+                client.start(); // Explicit fixture-owned replacement, never automatic credential/protocol replay.
+            } else {
+                node.command("DROP");
+                node.awaitEvent(item -> "dropped".equals(string(item, "kind")), 3);
+            }
 
             JsonObject replacementReady = node.awaitEvent(item -> "ready".equals(string(item, "kind")) &&
                     integer(item, "peerSerial") == 2, 3);
             assertEquals("worldspeaker.compat.v5", string(replacementReady, "protocol"));
             awaitReady(client, 3);
             long replacementGeneration = client.connectionGenerationForTests();
-            assertNotEquals(originalGeneration, replacementGeneration,
-                    "the rejected attribution closed the first peer and Java authenticated a replacement generation");
+            if (protocolRejected) {
+                org.junit.jupiter.api.Assertions.assertNotSame(requestOwner, client);
+                assertFalse(requestOwner.isReady(), "the rejected owner remains retired after explicit replacement");
+            } else {
+                assertNotEquals(originalGeneration, replacementGeneration,
+                        "a transient disconnect automatically authenticates a fresh generation");
+            }
 
             AtomicInteger staleCancelCallbacks = new AtomicInteger();
-            assertFalse(client.cancelDialogueRequest(requestId.toString(), invocationId.toString(), playerId.toString(),
+            assertFalse(requestOwner.cancelDialogueRequest(requestId.toString(), invocationId.toString(), playerId.toString(),
                     originalGeneration, ignored -> staleCancelCallbacks.incrementAndGet()),
                     "the old transport generation cannot queue its cancellation into a replacement peer");
             assertEquals(0, staleCancelCallbacks.get());
@@ -161,8 +192,8 @@ class BoundCompanionCancellationContractTest {
             assertTrue(replacementState.getAsJsonArray("peerCancelledRequestIds").isEmpty(),
                     "Java does not replay the old cancellation to a new authenticated peer");
             assertEquals(0, integer(replacementState, "latestPeerCancelCount"));
-            assertEquals(List.of(1, 1), integers(replacementState.getAsJsonArray("cancelPeerIds")),
-                    "both valid and conflicting cancellations were confined to the original peer");
+            assertEquals(protocolRejected ? List.of(1, 1) : List.of(1), integers(replacementState.getAsJsonArray("cancelPeerIds")),
+                    "every old cancellation remained confined to the original peer");
         } finally {
             client.close();
             node.close();

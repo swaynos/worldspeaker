@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "org.worldspeaker.administration.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": ["WhitelistBridgeSourceAccessor", "PlayerListSaveInvoker", "ClockMutationRevisionMixin", "WeatherMutationRevisionMixin", "GameruleMutationRevisionMixin", "SavedDataPathInvoker", "ServerStorageAccessor", "ServerSettingsAccessor", "DifficultyMutationRevisionMixin", "WorldSpawnMutationRevisionMixin", "BorderMutationRevisionMixin", "WorldSaveRevisionMixin"],
+  "injectors": {"defaultRequire": 1}
+}

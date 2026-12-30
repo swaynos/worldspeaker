@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "worldspeaker_administration",
+  "version": "0.1.0-dev.1",
+  "name": "Worldspeaker administration",
+  "environment": "server",
+  "entrypoints": {"main": ["org.worldspeaker.administration.WhitelistBridge"]},
+  "mixins": ["worldspeaker.administration.mixins.json"],
+  "depends": {"fabricloader": "=0.20.1", "minecraft": "=26.3", "java": ">=25", "fabric-command-api-v2": "*"}
+}

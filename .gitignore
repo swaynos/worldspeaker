@@ -3,6 +3,12 @@
 
 # Log files
 *.log
+# Compressed game/test runtime rotations are not source.
+/logs/*.log.gz
+
+# Python bytecode
+__pycache__/
+*.pyc
 
 # Java tooling
 *.ctxt
